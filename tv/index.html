@@ -9,11 +9,11 @@
 /* 雲和霧：同一張圖左右接起來慢慢往右移，兩層速度不同（約 61 與 97 分鐘移完一個畫面寬），雲形會自然慢慢變化 */
 .drift{overflow:hidden}.drift img{position:absolute;top:0;width:100vw;height:100vh;animation:drift 3686s linear infinite}
 @keyframes drift{from{transform:translateX(0)}to{transform:translateX(100vw)}}
-/* 遮光窗簾：素色灰布兩片，用漸層畫出布摺，亮度 30% */
-#curtain{position:fixed;left:0;top:0;width:100vw;height:100vh;filter:brightness(.3);pointer-events:none;visibility:hidden;transition:visibility 0s 2.6s}
+/* 遮光窗簾：素色黑布兩片，用漸層畫出布摺，亮度約 10% */
+#curtain{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;visibility:hidden;transition:visibility 0s 2.6s}
 #curtain.closed{visibility:visible;transition:none}
 #curtain i{position:absolute;top:0;height:100%;width:50.3vw;transition:transform 2.5s ease-in-out;
-background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0,0,0,.25)),repeating-linear-gradient(90deg,#8d9093 0,#b9bcbf 1.6vw,#cdd0d3 2.3vw,#a4a7aa 3.4vw,#76797d 4.6vw,#8d9093 5.6vw)}
+background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0,0,0,.25)),repeating-linear-gradient(90deg,#141414 0,#262626 1.6vw,#2e2e2e 2.3vw,#1c1c1c 3.4vw,#050505 4.6vw,#141414 5.6vw)}
 #curtain i:first-child{left:0;transform:translateX(-101%)}#curtain i:last-child{right:0;transform:translateX(101%)}
 #curtain.closed i{transform:translateX(0)}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
@@ -98,7 +98,7 @@ function tick(now){
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
-  h.style.opacity=late?0:curtain?.3:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
+  h.style.opacity=late?0:curtain?.1:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
 // 輕音樂：整晚輪播，音量固定，用電視遙控器調整
