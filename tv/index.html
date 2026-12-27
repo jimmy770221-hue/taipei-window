@@ -150,6 +150,9 @@ setCurtain(curtain);
 // 遙控器：左鍵拉上窗簾、右鍵拉開
 addEventListener('keydown',e=>{const left=e.key==='ArrowLeft'||e.keyCode===37||e.keyCode===21,right=e.key==='ArrowRight'||e.keyCode===39||e.keyCode===22;if(!left&&!right)return;e.preventDefault();if(curtain!==left)setCurtain(left);});
 music();setInterval(music,5000);
+// 音樂卡住（超過 30 秒沒有往前播，例如網路斷一下）就換下一首重新載入
+let songAt=-1,stuck=0;
+setInterval(()=>{if(showing||bgm.currentTime!==songAt){songAt=bgm.currentTime;stuck=0;return;}if(++stuck>=6){stuck=0;nextSong();}},5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
 const ASSETS=['bg/day.jpg','bg/day_nosun.jpg','bg/night.jpg','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
 // 拿「正在跑的程式」和網站上的比，拿到舊快取也不會漏掉新版
