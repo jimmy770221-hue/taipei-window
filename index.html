@@ -10,6 +10,9 @@
 #show{position:fixed;left:0;top:0;width:100vw;height:100vh;background:#000;opacity:0;transition:opacity 2s;pointer-events:none}
 #show video{visibility:hidden}
 #hud{position:fixed;left:3vw;top:5vh;background:rgba(0,0,0,.38);border-radius:1vw;padding:1vw 1.6vw;font-size:1.7vw;line-height:1.5;transition:opacity 2s}
+/* 雲和霧：同一張圖左右接起來慢慢往右移，兩層速度不同（約 61 與 97 分鐘移完一個畫面寬），雲形會自然慢慢變化 */
+.drift{overflow:hidden}.drift img{position:absolute;top:0;width:100vw;height:100vh;animation:drift 3686s linear infinite}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(100vw)}}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
 <audio id="bgm" src="https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2001%20Aria.mp3" preload="auto"></audio>
 <img class="l" id="day" src="tv/bg/day.jpg">
@@ -78,7 +81,7 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],cloud:[['stormcloud',.8]],
  hail:[['stormcloud',.9],['fog',.2],['medium',1],['hail',1]]};
 let cur='',boltAt=0;
 function effects(late){
- if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
+ if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='tv/fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
  const b=$('fx_lightning');if(!b)return;
  if(late){b.style.display='none';return;}
  // 雷雨：每次只閃一輪，間隔至少 30 秒
