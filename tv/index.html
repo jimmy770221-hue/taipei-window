@@ -9,12 +9,20 @@
 /* 雲和霧：同一張圖左右接起來慢慢往右移，兩層速度不同（約 61 與 97 分鐘移完一個畫面寬），雲形會自然慢慢變化 */
 .drift{overflow:hidden}.drift img{position:absolute;top:0;width:100vw;height:100vh;animation:drift 3686s linear infinite}
 @keyframes drift{from{transform:translateX(0)}to{transform:translateX(100vw)}}
+/* 遮光窗簾：素色灰布兩片，用漸層畫出布摺，亮度 30% */
+#curtain{position:fixed;left:0;top:0;width:100vw;height:100vh;filter:brightness(.3);pointer-events:none;visibility:hidden;transition:visibility 0s 2.6s}
+#curtain.closed{visibility:visible;transition:none}
+#curtain i{position:absolute;top:0;height:100%;width:50.3vw;transition:transform 2.5s ease-in-out;
+background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0,0,0,.25)),repeating-linear-gradient(90deg,#8d9093 0,#b9bcbf 1.6vw,#cdd0d3 2.3vw,#a4a7aa 3.4vw,#76797d 4.6vw,#8d9093 5.6vw)}
+#curtain i:first-child{left:0;transform:translateX(-101%)}#curtain i:last-child{right:0;transform:translateX(101%)}
+#curtain.closed i{transform:translateX(0)}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
 <audio id="bgm" src="https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2001%20Aria.mp3" preload="auto"></audio>
 <img class="l" id="day" src="bg/day.jpg">
 <img class="l" id="night" src="bg/night.jpg">
 <div class="l" id="tint"></div>
 <div id="fx"></div>
+<div id="curtain"><i></i><i></i></div>
 <div class="l" id="off" style="background:#000;opacity:0;transition:opacity 8s"></div>
 <div id="show"><video class="l" id="showA" playsinline preload="auto"></video><video class="l" id="showB" playsinline preload="auto"></video></div>
 <div id="hud"><div id="date"></div><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
@@ -90,7 +98,7 @@ function tick(now){
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
-  h.style.opacity=late?0:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
+  h.style.opacity=late?0:curtain?.3:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
 // 輕音樂：整晚輪播，音量固定，用電視遙控器調整
@@ -134,6 +142,13 @@ function newYear(){
 setInterval(newYear,500);
 // 遙控器「確定」鍵：按一下從頭播放煙火，再按一下停止
 addEventListener('keydown',e=>{if(e.repeat||!(e.key==='Enter'||e.keyCode===13||e.keyCode===23))return;e.preventDefault();if(showing)endShow();else{manual=true;startShow(0);}});
+// 遮光窗簾：記住開關狀態，自動更新重新載入後也維持
+let curtain=false;try{curtain=localStorage.getItem('curtain')==='1';}catch(e){}
+function setCurtain(v){curtain=v;try{localStorage.setItem('curtain',v?'1':'0');}catch(e){}
+ $('curtain').classList.toggle('closed',v);hudT=0;}
+setCurtain(curtain);
+// 遙控器：左鍵拉上窗簾、右鍵拉開
+addEventListener('keydown',e=>{const left=e.key==='ArrowLeft'||e.keyCode===37||e.keyCode===21,right=e.key==='ArrowRight'||e.keyCode===39||e.keyCode===22;if(!left&&!right)return;e.preventDefault();if(curtain!==left)setCurtain(left);});
 music();setInterval(music,5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
 const ASSETS=['bg/day.jpg','bg/day_nosun.jpg','bg/night.jpg','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
