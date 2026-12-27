@@ -15,6 +15,7 @@
 <img class="l" id="night" src="bg/night.jpg">
 <div class="l" id="tint"></div>
 <div id="fx"></div>
+<div class="l" id="off" style="background:#000;opacity:0;transition:opacity 8s"></div>
 <div id="show"><video class="l" id="showA" playsinline preload="auto"></video><video class="l" id="showB" playsinline preload="auto"></video></div>
 <div id="hud"><div id="date"></div><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
 <script>
@@ -73,6 +74,7 @@ function scene(m){
  // 日出日落前後約 40 分鐘的暖色漸層，陰雨天減弱
  const near=t=>Math.max(0,1-Math.abs(m-t)/40),g=night?0:Math.max(near(rise),near(set))*(wet?.35:1);
  $('tint').style.background=wx==='hot'&&m>360&&m<1020?'radial-gradient(ellipse at 8% 0%,rgba(255,235,180,.45),transparent 55%)':'radial-gradient(ellipse at '+(m<720?85:20)+'% 40%,rgba(255,148,66,'+(.5*g).toFixed(2)+'),transparent 67%)';
+ $('off').style.opacity=late?1:0;
  effects(late);
 }
 let hudT=0,last2=0;
@@ -88,7 +90,7 @@ function tick(now){
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
-  h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
+  h.style.opacity=late?0:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
 // 輕音樂：整晚輪播，音量固定，用電視遙控器調整
