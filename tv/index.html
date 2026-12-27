@@ -51,7 +51,7 @@ function fire(dt,a){
 }
 
 // 天氣：Open-Meteo（免費、不用金鑰），台北市
-const API='https://api.open-meteo.com/v1/forecast?latitude=25.04&longitude=121.56&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=1';
+const API='https://api.open-meteo.com/v1/forecast?latitude=25.08&longitude=121.59&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=1';
 function classify(c){const k=c.weather_code;
  if(c.wind_speed_10m>=62||c.wind_gusts_10m>=90)return 'typhoon';
  if(k===96||k===99)return 'hail';if(k>=95)return 'thunder';
@@ -93,7 +93,7 @@ function tick(now){
  if(minute>=1080&&minute<1380)fire(dt,1);else sparks.length=0;
  hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-  document.getElementById('wx').textContent=data?'台北・'+W[wx][0]:'台北・天氣連線中';
+  document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°<br>室溫 --　<small>需另接溫度計</small>'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
   h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
