@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台北落地窗</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1b1613">
 <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#eee3d6;font-family:sans-serif}
 canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:cover}
 #hud{position:fixed;left:3vw;top:5vh;background:rgba(0,0,0,.38);border-radius:1vw;padding:1vw 1.6vw;font-size:1.7vw;line-height:1.5;transition:opacity 2s}
@@ -172,4 +175,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('start'
 let idle;function wake(){$('bar').classList.remove('hide');document.body.style.cursor='';clearTimeout(idle);idle=setTimeout(()=>{$('bar').classList.add('hide');document.body.style.cursor='none';},4000);}
 addEventListener('mousemove',wake);addEventListener('touchstart',wake);wake();
 draw();setInterval(check,1000);
-</script></body></html>
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body></html>
