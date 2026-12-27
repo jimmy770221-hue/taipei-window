@@ -6,7 +6,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:cover}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
 <audio id="bgm" src="music1.ogg" preload="auto"></audio>
 <canvas id="c" width="1280" height="720"></canvas>
-<div id="hud"><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
+<div id="hud"><div id="date"></div><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
 <script>
 const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='bg/'+k+'.jpg';});
 const W={clear:['晴',0],hot:['烈日',0],cloud:['陰天',1],drizzle:['小雨',1],pour:['大雨',1],thunder:['雷雨',1],typhoon:['強風暴雨',1],hail:['冰雹',1]};
@@ -92,9 +92,10 @@ function tick(now){
  weather(dt,late);
  if(minute>=1080&&minute<1380)fire(dt,1);else sparks.length=0;
  hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
+  const today=new Date(Date.now()+8*3600e3);document.getElementById('date').textContent=today.getUTCFullYear()+'年'+(today.getUTCMonth()+1)+'月'+today.getUTCDate()+'日';
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
-  document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°<br>室溫 --　<small>需另接溫度計</small>'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
+  document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
   h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
