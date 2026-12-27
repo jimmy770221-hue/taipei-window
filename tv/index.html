@@ -107,7 +107,7 @@ let sizes0=null;
 async function latest(){
  const r=await fetch(location.href,{cache:'reload'});if(!r.ok)return null;const html=(await r.text()).replace(/\r\n/g,'\n');
  if(html.trim().slice(-7)!=='</html>')return null;
- const code=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
+ const code=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('<\/script>'));
  if(code.indexOf('APP_READY')<0)return null;
  new Function(code);return code;}
 async function assetSizes(){return (await Promise.all(ASSETS.map(async a=>{const h=await fetch(a,{method:'HEAD',cache:'no-store'});if(!h.ok)throw 0;return h.headers.get('content-length');}))).join();}
