@@ -2,15 +2,17 @@
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#eee3d6;font-family:sans-serif}
 .l{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:cover}
-#night,#fw{opacity:0;transition:opacity 8s}
+#night{opacity:0;transition:opacity 8s}
+#show{position:fixed;left:0;top:0;width:100vw;height:100vh;background:#000;opacity:0;transition:opacity 2s;pointer-events:none}
+#show video{visibility:hidden}
 #hud{position:fixed;left:3vw;top:5vh;background:rgba(0,0,0,.38);border-radius:1vw;padding:1vw 1.6vw;font-size:1.7vw;line-height:1.5;transition:opacity 2s}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
 <audio id="bgm" src="https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2001%20Aria.mp3" preload="auto"></audio>
 <img class="l" id="day" src="bg/day.jpg">
 <img class="l" id="night" src="bg/night.jpg">
-<video class="l" id="fw" src="fx/night_fireworks.mp4" muted loop playsinline preload="auto"></video>
 <div class="l" id="tint"></div>
 <div id="fx"></div>
+<div id="show"><video class="l" id="showA" playsinline preload="auto"></video><video class="l" id="showB" playsinline preload="auto"></video></div>
 <div id="hud"><div id="date"></div><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
 <script>
 const W={clear:['晴',0],hot:['烈日',0],cloud:['陰天',1],drizzle:['小雨',1],pour:['大雨',1],thunder:['雷雨',1],typhoon:['強風暴雨',1],hail:['冰雹',1]};
@@ -65,10 +67,6 @@ function scene(m){
  $('day').style.filter='brightness('+b.toFixed(2)+') saturate('+(wet?.6:1)+')';
  $('night').style.opacity=night?1:0;
  $('night').style.filter=wet?'brightness(.82) saturate(.7)':'none';
- // 夜景時段循環播放三地煙火；影片播不出來就看得到底下的夜景圖
- const v=$('fw');
- if(night){if(v.paused){const p=v.play();if(p)p.catch(()=>{});}}else if(!v.paused)v.pause();
- v.style.opacity=night&&v.readyState>2?1:0;v.style.filter=$('night').style.filter;
  // 日出日落前後約 40 分鐘的暖色漸層，陰雨天減弱
  const near=t=>Math.max(0,1-Math.abs(m-t)/40),g=night?0:Math.max(near(rise),near(set))*(wet?.35:1);
  $('tint').style.background=wx==='hot'&&m>360&&m<1020?'radial-gradient(ellipse at 8% 0%,rgba(255,235,180,.45),transparent 55%)':'radial-gradient(ellipse at '+(m<720?85:20)+'% 40%,rgba(255,148,66,'+(.5*g).toFixed(2)+'),transparent 67%)';
@@ -97,10 +95,31 @@ const SONGS=["https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishiz
 const nextSong=()=>{song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.play();if(p)p.catch(()=>{});};
 bgm.addEventListener&&bgm.addEventListener('ended',nextSong);
 bgm.addEventListener&&bgm.addEventListener('error',()=>setTimeout(nextSong,15000));
-function music(){if(bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
+function music(){if(!showing&&bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
+// 煙火秀：開啟時播放一次（10 分鐘，分 4 個檔案接著播），播完回到風景，不重播
+const SEG=4,sv=[document.getElementById('showA'),document.getElementById('showB')],box=document.getElementById('show');
+let showing=false,si=0,seen=0;
+const loadSeg=(v,n)=>{v.src='fx/show'+n+'.mp4?v=2';v.load();};
+function runSeg(v){const p=v.play();if(p)p.catch(()=>{if(!showing)return;v.muted=true;const q=v.play();if(q)q.catch(endShow);});}
+function startShow(){showing=true;si=0;seen=Date.now();bgm.pause();loadSeg(sv[0],0);loadSeg(sv[1],1);runSeg(sv[0]);}
+function endShow(){if(!showing)return;showing=false;box.style.opacity=0;sv.forEach(v=>v.pause());setTimeout(()=>sv.forEach(v=>{v.removeAttribute('src');v.load();}),2200);resumeMusic();}
+sv.forEach(v=>{
+ v.addEventListener('playing',()=>{if(!showing||v!==sv[si%2])return;box.style.opacity=1;v.style.visibility='visible';const o=sv[(si+1)%2];o.style.visibility='hidden';
+  if(si+1<SEG&&o.dataset.seg!==String(si+1)){o.dataset.seg=si+1;loadSeg(o,si+1);}});
+ v.addEventListener('timeupdate',()=>{if(v===sv[si%2])seen=Date.now();});
+ v.addEventListener('ended',()=>{if(!showing||v!==sv[si%2])return;if(si+1>=SEG){endShow();return;}si++;const n=sv[si%2];n.muted=v.muted;if(n.error)loadSeg(n,si);runSeg(n);});
+ v.addEventListener('error',()=>{if(showing&&v===sv[si%2])endShow();});
+});
+sv[0].dataset.seg='0';sv[1].dataset.seg='1';
+// 網路斷掉卡住超過 30 秒就放棄，回到風景
+setInterval(()=>{if(showing&&!document.hidden&&Date.now()-seen>30e3)endShow();},5000);
+const resumeMusic=()=>music();
+// 自動更新造成的重新整理不重播煙火秀
+let skip=false;try{skip=sessionStorage.getItem('skipShow')==='1';sessionStorage.removeItem('skipShow');}catch(e){}
+if(!skip)startShow();
 music();setInterval(music,5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
-const ASSETS=['bg/day.jpg','bg/day_nosun.jpg','bg/night.jpg','fx/night_fireworks.mp4'];
+const ASSETS=['bg/day.jpg','bg/day_nosun.jpg','bg/night.jpg','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
 // 拿「正在跑的程式」和網站上的比，拿到舊快取也不會漏掉新版
 const SELF=document.currentScript.textContent;
 let sizes0=null;
@@ -111,10 +130,10 @@ async function latest(){
  if(code.indexOf('APP_READY')<0)return null;
  new Function(code);return code;}
 async function assetSizes(){return (await Promise.all(ASSETS.map(async a=>{const h=await fetch(a,{method:'HEAD',cache:'no-store'});if(!h.ok)throw 0;return h.headers.get('content-length');}))).join();}
-async function checkUpdate(){try{
+async function checkUpdate(){if(showing)return;try{
  const sizes=await assetSizes();if(sizes0===null)sizes0=sizes;
  const code=await latest();
- if(code!==null&&(code!==SELF||sizes!==sizes0))location.reload();
+ if(code!==null&&(code!==SELF||sizes!==sizes0)){try{sessionStorage.setItem('skipShow','1');}catch(e){}location.reload();}
 }catch(e){}}
 if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,5*60e3);}
 </script></body></html>
