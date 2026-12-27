@@ -31,7 +31,13 @@ async function refresh(){try{const r=await fetch(API,{cache:'no-store'});if(!r.o
 refresh();
 function taipeiMin(){const d=new Date(Date.now()+8*3600e3);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60;}
 const hm=(s,def)=>s?+s.slice(11,13)*60+ +s.slice(14,16):def;
-function sun(){return [hm(data&&data.daily.sunrise[0],390),hm(data&&data.daily.sunset[0],1050)];}
+// 抓不到天氣資料時，用日期自己算內湖的日出日落（分鐘），不用固定時間
+function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCFullYear(),0,0))/864e5|0,g=2*Math.PI*(n-1)/365,R=Math.PI/180,
+ eq=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g)),
+ dec=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g),
+ h=Math.acos(Math.cos(90.833*R)/(Math.cos(25.08*R)*Math.cos(dec))-Math.tan(25.08*R)*Math.tan(dec))/R,noon=720-4*121.59-eq+480;
+ return [noon-4*h,noon+4*h];}
+function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
 // 每種天氣要疊的動畫與濃度
 const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],cloud:[['stormcloud',.8]],
  drizzle:[['stormcloud',.7],['fog',.2],['drizzle',1]],
@@ -50,9 +56,9 @@ function effects(late){
 function lerp(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return f[i-1][1]+(f[i][1]-f[i-1][1])*t;}return f[f.length-1][1];}
 function scene(m){
  const [rise,set]=sun(),wet=W[wx][1],D=wet?.74:1,late=m>=1380||m<300;
- // 日落後 15 分鐘切到夜景（兩張視角不同，所以 8 秒換完）；23:00 熄燈改用壓暗的白天圖
- const night=!late&&m>=set+15;
- const b=lerp([[0,.09],[300,.09],[rise-10,.5],[rise+50,D],[set-60,D],[set-5,.7*D],[set+15,.45],[1379,.45],[1381,.09],[1440,.09]],m);
+ // 日落時間一到就切到夜景（兩張視角不同，所以 8 秒換完）；23:00 熄燈改用壓暗的白天圖
+ const night=!late&&m>=set;
+ const b=lerp([[0,.09],[300,.09],[rise-30,.12],[rise,.5],[rise+40,D],[set-60,D],[set,.6*D],[set+1,.45],[1379,.45],[1381,.09],[1440,.09]],m);
  const sunOut=(wx==='clear'||wx==='hot')&&m>rise&&m<set;
  const src=sunOut?'bg/day.jpg':'bg/day_nosun.jpg';
  if($('day').getAttribute('src')!==src)$('day').src=src;
