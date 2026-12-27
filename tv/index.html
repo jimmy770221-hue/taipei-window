@@ -27,19 +27,22 @@ background:#000}
 <div id="show"><video class="l" id="showA" playsinline preload="auto"></video><video class="l" id="showB" playsinline preload="auto"></video></div>
 <div id="hud"><div id="date"></div><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
 <script>
-const W={clear:['晴',0],hot:['烈日',0],cloud:['陰天',1],drizzle:['小雨',1],pour:['大雨',1],thunder:['雷雨',1],typhoon:['強風暴雨',1],hail:['冰雹',1]};
+const W={clear:['晴',0],hot:['高溫',0],partly:['多雲',0],cloud:['陰',1],fog:['霧',1],drizzle:['雨',1],rain:['雨',1],pour:['大雨',1],torrent:['豪雨',1],torrent2:['大豪雨',1],torrent3:['超大豪雨',1],thunder:['雷雨',1],hail:['冰雹',1],typhoon:['颱風級強風',1]};
 let wx='clear',minute=720,data=null,el=0,last=performance.now();
 const $=i=>document.getElementById(i),rnd=(a,b)=>a+Math.random()*(b-a);
 // 天氣：Open-Meteo（免費、不用金鑰），台北市
-const API='https://api.open-meteo.com/v1/forecast?latitude=25.08&longitude=121.59&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=1';
-function classify(c){const k=c.weather_code;
+const API='https://api.open-meteo.com/v1/forecast?latitude=25.08&longitude=121.59&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m&hourly=precipitation&past_hours=24&forecast_hours=1&daily=sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=1';
+// 天氣名稱與雨量標準照中央氣象署：大雨＝時雨量40或24小時80毫米；豪雨＝3小時100或24小時200；
+// 大豪雨＝3小時200或24小時350；超大豪雨＝24小時500；高溫＝36度
+function classify(d){const c=d.current,k=c.weather_code,h=d.hourly;
  if(c.wind_speed_10m>=62||c.wind_gusts_10m>=90)return 'typhoon';
  if(k===96||k===99)return 'hail';if(k>=95)return 'thunder';
- if([63,65,66,67,81,82].includes(k))return 'pour';
- if(k>=51)return 'drizzle';
- if(k===3||k===45||k===48)return 'cloud';
- return c.temperature_2m>=33?'hot':'clear';}
-function apply(d){data=d;wx=classify(d.current);}
+ if(k>=51){const p=h?h.precipitation.filter((v,i)=>h.time[i]<=c.time).slice(-24):[],sum=n=>p.slice(-n).reduce((a,v)=>a+(v||0),0),r1=sum(1),r3=sum(3),r24=sum(24);
+  if(r24>=500)return 'torrent3';if(r3>=200||r24>=350)return 'torrent2';if(r3>=100||r24>=200)return 'torrent';if(r1>=40||r24>=80)return 'pour';
+  return [63,65,66,67,81,82].includes(k)?'rain':'drizzle';}
+ if(k===45||k===48)return 'fog';if(k===3)return 'cloud';
+ if(c.temperature_2m>=36)return 'hot';return k===2?'partly':'clear';}
+function apply(d){data=d;wx=classify(d);}
 try{const s=JSON.parse(localStorage.getItem('wx'));if(s&&Date.now()-s.at<6*3600e3)apply(s.d),data.at=s.at;}catch(e){}
 async function refresh(){try{const r=await fetch(API,{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json();apply(d);data.at=Date.now();try{localStorage.setItem('wx',JSON.stringify({at:data.at,d}));}catch(e){}setTimeout(refresh,15*60e3);}catch(e){setTimeout(refresh,60e3);}}
 refresh();
@@ -53,9 +56,13 @@ function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCF
  return [noon-4*h,noon+4*h];}
 function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
 // 每種天氣要疊的動畫與濃度
-const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],cloud:[['stormcloud',.8]],
+const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:[['stormcloud',.8]],fog:[['stormcloud',.3],['fog',.7]],
  drizzle:[['stormcloud',.7],['fog',.2],['drizzle',1]],
+ rain:[['stormcloud',.8],['fog',.3],['medium',1]],
  pour:[['stormcloud',.9],['fog',.35],['heavy',1]],
+ torrent:[['stormcloud',1],['fog',.45],['heavy',1]],
+ torrent2:[['stormcloud',1],['fog',.45],['heavy',1]],
+ torrent3:[['stormcloud',1],['fog',.45],['heavy',1]],
  thunder:[['stormcloud',1],['fog',.3],['lightning',1],['heavy',1]],
  typhoon:[['stormcloud',1],['fog',.45],['typhoon',1]],
  hail:[['stormcloud',.9],['fog',.2],['medium',1],['hail',1]]};
@@ -73,7 +80,7 @@ function scene(m){
  // 日落時間一到就切到夜景（兩張視角不同，所以 8 秒換完）；22:00 熄燈改用壓暗的白天圖
  const night=!late&&m>=set;
  const b=lerp([[0,.09],[300,.09],[rise-30,.12],[rise,.5],[rise+40,D],[set-60,D],[set,.6*D],[set+1,.45],[1319,.45],[1321,.09],[1440,.09]],m);
- const sunOut=(wx==='clear'||wx==='hot')&&m>rise&&m<set;
+ const sunOut=(wx==='clear'||wx==='hot'||wx==='partly')&&m>rise&&m<set;
  const src=sunOut?'bg/day.jpg':'bg/day_nosun.jpg';
  if($('day').getAttribute('src')!==src)$('day').src=src;
  $('day').style.filter='brightness('+b.toFixed(2)+') saturate('+(wet?.6:1)+')';
