@@ -127,7 +127,7 @@ function tick(now){
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
-  h.style.opacity=late?0:curtain?.1:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
+  h.style.opacity=late?0:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
 // 輕音樂：整晚輪播，音量固定，用電視遙控器調整
