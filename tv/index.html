@@ -4,7 +4,7 @@
 canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:cover}
 #hud{position:fixed;left:3vw;top:5vh;background:rgba(0,0,0,.38);border-radius:1vw;padding:1vw 1.6vw;font-size:1.7vw;line-height:1.5;transition:opacity 2s}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
-<audio id="bgm" src="music.ogg" loop preload="auto"></audio>
+<audio id="bgm" src="music1.ogg" preload="auto"></audio>
 <canvas id="c" width="1280" height="720"></canvas>
 <div id="hud"><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
 <script>
@@ -98,8 +98,11 @@ function tick(now){
   h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
-// 輕音樂：整晚循環，音量固定，用電視遙控器調整
+// 輕音樂：整晚輪播，音量固定，用電視遙控器調整
 const bgm=document.getElementById('bgm');
+// 5 首輪播：播完接下一首
+const SONGS=['music1.ogg','music2.ogg','music3.ogg','music4.ogg','music5.ogg'];let song=0;
+bgm.addEventListener&&bgm.addEventListener('ended',()=>{song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.play();if(p)p.catch(()=>{});});
 function music(){if(bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
 music();setInterval(music,5000);
 </script></body></html>
