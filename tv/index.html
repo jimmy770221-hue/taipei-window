@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#eee3d6;font-family:sans-serif}
+canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;object-fit:cover}
+#hud{position:fixed;left:3vw;top:5vh;background:rgba(0,0,0,.38);border-radius:1vw;padding:1vw 1.6vw;font-size:1.7vw;line-height:1.5;transition:opacity 2s}
+#clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
+<audio id="bgm" src="music.ogg" loop preload="auto"></audio>
+<canvas id="c" width="1280" height="720"></canvas>
+<div id="hud"><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
+<script>
+const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='bg/'+k+'.jpg';});
+const W={clear:['晴',0],hot:['烈日',0],cloud:['陰天',1],drizzle:['小雨',1],pour:['大雨',1],thunder:['雷雨',1],typhoon:['強風暴雨',1],hail:['冰雹',1]};
+let wx='clear',minute=720,data=null;
+const cv=document.getElementById('c'),x=cv.getContext('2d'),S=1280/596;
+const PANES=[[[211,32],[264,25],[264,188],[211,185]],[[272,23],[317,17],[317,193],[272,189]],[[331,15],[432,0],[432,206],[331,194]],[[443,0],[506,0],[506,213],[443,207]],[[522,0],[596,0],[596,221],[522,214]]].map(p=>p.map(([a,b])=>[a*S,b*S]));
+const win=new Path2D();PANES.forEach(p=>{win.moveTo(...p[0]);p.slice(1).forEach(q=>win.lineTo(...q));win.closePath();});
+function taipeiMin(){const d=new Date(Date.now()+8*3600e3);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60;}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const drops=Array.from({length:900},()=>({x:rnd(350,1500),y:rnd(0,520),z:rnd(.4,1)}));
+const glass=Array.from({length:130},()=>({x:rnd(450,1280),y:rnd(0,470),r:rnd(1,3.2),v:rnd(8,45)}));
+const stones=Array.from({length:150},()=>({x:rnd(440,1280),y:rnd(-400,450),vy:rnd(8,14),b:false,r:rnd(1.6,4)}));
+const debris=Array.from({length:22},()=>({x:rnd(400,1300),y:rnd(0,420),a:rnd(0,6),s:rnd(3,8)}));
+const sparks=[];let flash=0,bolt=null,nextBolt=2,last=performance.now(),el=0;
+function makeBolt(){let px=rnd(560,1200),py=0;const p=[[px,py]];while(py<rnd(170,260)){px+=rnd(-28,28);py+=rnd(14,34);p.push([px,py]);}return p;}
+function weather(dt,late){
+ const k=late?.35:1;x.save();x.clip(win);
+ const dim={cloud:.08,drizzle:.1,pour:.3,thunder:.36,typhoon:.4,hail:.2}[wx];
+ if(dim){x.fillStyle=`rgba(38,48,62,${dim*k})`;x.fillRect(0,0,1280,720);}
+ if(wx==='pour'||wx==='typhoon'||wx==='thunder'){const g=x.createLinearGradient(0,120,0,470);g.addColorStop(0,'rgba(150,165,180,0)');g.addColorStop(.6,`rgba(150,165,180,${.3*k})`);g.addColorStop(1,'rgba(150,165,180,0)');x.fillStyle=g;x.fillRect(0,0,1280,720);}
+ if(wx==='hot'&&!late&&minute>360&&minute<1020){const g=x.createRadialGradient(1180,20,10,1180,20,620);g.addColorStop(0,`rgba(255,250,215,${.8+.05*Math.sin(el*2)})`);g.addColorStop(.25,'rgba(255,205,110,.3)');g.addColorStop(1,'rgba(255,150,60,.05)');x.fillStyle=g;x.fillRect(0,0,1280,720);}
+ const R={drizzle:[220,330,16,1,.45],pour:[750,800,34,2.5,.55],thunder:[620,780,32,3,.55],typhoon:[900,900,46,11,.5]}[wx];
+ if(R){const [n,v,len,slant,al]=R;x.strokeStyle=`rgba(215,228,245,${al*k})`;x.lineCap='round';
+  for(let i=0;i<n;i++){const d=drops[i];d.y+=v*d.z*dt*(wx==='typhoon'?.8:1);d.x-=v*d.z*dt*slant/len*3;if(d.y>500){d.y=rnd(-60,0);d.x=rnd(400,1280+slant*90);}if(d.x<380)d.x+=1000;x.lineWidth=d.z*1.6;x.beginPath();x.moveTo(d.x,d.y);x.lineTo(d.x-slant*len/11*d.z,d.y+len*d.z);x.stroke();}
+  // 玻璃上的水珠
+  const gn=wx==='drizzle'?70:130;for(let i=0;i<gn;i++){const g=glass[i];if(g.r>2.4){g.y+=g.v*dt*(wx==='drizzle'?.5:1.6);if(g.y>470){g.y=rnd(0,100);g.x=rnd(450,1280);}x.strokeStyle=`rgba(220,235,255,${.18*k})`;x.lineWidth=1.2;x.beginPath();x.moveTo(g.x,g.y-14);x.lineTo(g.x,g.y);x.stroke();}x.fillStyle=`rgba(225,238,255,${.38*k})`;x.beginPath();x.arc(g.x,g.y,g.r,0,7);x.fill();}}
+ if(wx==='typhoon'){x.strokeStyle=`rgba(220,230,240,${.12*k})`;x.lineWidth=14;for(let i=0;i<5;i++){const y=60+i*80+Math.sin(el*3+i)*20,o=((el*700+i*330)%1500);x.beginPath();x.moveTo(1400-o,y);x.quadraticCurveTo(1500-o,y-30,1700-o,y+10);x.stroke();}
+  x.fillStyle=`rgba(70,90,50,${.9*k})`;debris.forEach(d=>{d.x-=(520+d.s*40)*dt;d.y+=Math.sin(el*4+d.a)*90*dt;d.a+=dt*9;if(d.x<400){d.x=1320;d.y=rnd(20,420);}x.save();x.translate(d.x,d.y);x.rotate(d.a);x.beginPath();x.ellipse(0,0,d.s,d.s*.45,0,0,7);x.fill();x.restore();});}
+ if(wx==='hail'){x.fillStyle=`rgba(242,248,255,${.92*k})`;stones.forEach(s=>{s.vy+=26*dt;s.y+=s.vy*60*dt;if(s.b)s.x+=s.r*12*dt;if(s.y>405+(s.x-450)*.07){if(!s.b){s.b=true;s.vy=-rnd(3,6);s.y-=4;}else{s.b=false;s.y=rnd(-250,0);s.x=rnd(440,1280);s.vy=rnd(8,14);}}x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill();});}
+ if(wx==='thunder'){nextBolt-=dt;if(nextBolt<0){nextBolt=rnd(2.5,7);flash=1;bolt=makeBolt();}
+  if(flash>0){x.fillStyle=`rgba(200,215,255,${flash*.45})`;x.fillRect(0,0,1280,720);if(flash>.35&&bolt){x.strokeStyle='#f4f7ff';x.shadowColor='#9db8ff';x.shadowBlur=18;x.lineWidth=3;x.beginPath();bolt.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.stroke();x.shadowBlur=0;}}}
+ x.restore();
+ if(wx==='thunder'&&flash>0){x.fillStyle=`rgba(180,200,255,${flash*.14})`;x.fillRect(0,0,1280,720);flash-=dt*3;}
+}
+function fire(dt,a){
+ const cx=105*S,by=158*S;x.save();x.globalCompositeOperation='lighter';
+ const fl=.75+.14*Math.sin(el*9)+.08*Math.sin(el*23)+rnd(-.04,.04);
+ let g=x.createRadialGradient(cx,by-20,5,cx,by-10,330);g.addColorStop(0,`rgba(255,130,40,${.2*fl*a})`);g.addColorStop(1,'rgba(255,100,20,0)');x.fillStyle=g;x.fillRect(0,0,800,720);
+ if(sparks.length<70)for(let i=0;i<2;i++)sparks.push({x:cx+rnd(-28,28),y:by+rnd(-6,4),l:1,v:rnd(25,75),r:rnd(3,10)});
+ for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.l-=dt*1.5;p.y-=p.v*dt;p.x+=(cx-p.x)*dt*.9+rnd(-1,1);if(p.l<=0){sparks.splice(i,1);continue;}const r=p.r*p.l;g=x.createRadialGradient(p.x,p.y,0,p.x,p.y,r*1.8);g.addColorStop(0,`rgba(255,${120+110*p.l|0},50,${.4*p.l*a})`);g.addColorStop(1,'rgba(255,80,0,0)');x.fillStyle=g;x.beginPath();x.arc(p.x,p.y,r*1.8,0,7);x.fill();}
+ x.restore();
+}
+
+// 天氣：Open-Meteo（免費、不用金鑰），台北市
+const API='https://api.open-meteo.com/v1/forecast?latitude=25.04&longitude=121.56&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=Asia%2FTaipei&forecast_days=1';
+function classify(c){const k=c.weather_code;
+ if(c.wind_speed_10m>=62||c.wind_gusts_10m>=90)return 'typhoon';
+ if(k===96||k===99)return 'hail';if(k>=95)return 'thunder';
+ if([63,65,66,67,81,82].includes(k))return 'pour';
+ if(k>=51)return 'drizzle';
+ if(k===3||k===45||k===48)return 'cloud';
+ return c.temperature_2m>=33?'hot':'clear';}
+function apply(d){data=d;wx=classify(d.current);}
+try{const s=JSON.parse(localStorage.getItem('wx'));if(s&&Date.now()-s.at<6*3600e3)apply(s.d),data.at=s.at;}catch(e){}
+async function refresh(){try{const r=await fetch(API,{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json();apply(d);data.at=Date.now();try{localStorage.setItem('wx',JSON.stringify({at:data.at,d}));}catch(e){}setTimeout(refresh,15*60e3);}catch(e){setTimeout(refresh,60e3);}}
+refresh();
+function taipeiMin(){const d=new Date(Date.now()+8*3600e3);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60;}
+const hm=(s,def)=>s?+s.slice(11,13)*60+ +s.slice(14,16):def;
+function sun(){return [hm(data&&data.daily.sunrise[0],390),hm(data&&data.daily.sunset[0],1050)];}
+function mix(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return [f[i-1][1],f[i][1],t];}return ['late','late',0];}
+function layer([a,b,t]){x.globalAlpha=1;x.drawImage(img[a],0,0,1280,720);if(a!==b){x.globalAlpha=t;x.drawImage(img[b],0,0,1280,720);x.globalAlpha=1;}}
+function scene(m){
+ const [rise,set]=sun(),day=W[wx][1]?'cloudy':'sunny';
+ // 窗外跟著太陽走
+ const out=[[0,'late'],[300,'late'],[rise-10,'dawn'],[rise+50,day],[set-60,day],[set-5,'dusk'],[set+15,'dusk'],[set+45,'night'],[1379,'night'],[1381,'late'],[1440,'late']];
+ // 室內跟著作息走：18 點生火，23 點熄燈熄火
+ const lit=Math.max(1080,set+45);
+ const room=[[0,'late'],[300,'late'],[rise-10,'dawn'],[rise+50,day],[set-60,day],[set-5,'dusk'],[1079,'dusk'],[lit<=1080?1081:1079.5,lit<=1080?'night':'dusk'],[lit,'night'],[1379,'night'],[1381,'late'],[1440,'late']];
+ layer(mix(room,m));
+ x.save();x.clip(win);layer(mix(out,m));
+ if(W[wx][1]&&m>rise-30&&m<set+25){x.globalAlpha=(m<rise+50||m>set-60)?.5:0;x.drawImage(img.cloudy,0,0,1280,720);x.globalAlpha=1;}
+ x.restore();
+}
+let last2=0,hudT=0;
+function tick(now){
+ requestAnimationFrame(tick);
+ if(now-last2<32)return;last2=now; // 約每秒 30 張，省電
+ const dt=Math.min(.05,(now-last)/1000);last=now;el+=dt;minute=taipeiMin();
+ if(!Object.values(img).every(i=>i.complete&&i.width))return;
+ scene(minute);
+ window.APP_READY=true;
+ const late=minute>=1380||minute<300;
+ weather(dt,late);
+ if(minute>=1080&&minute<1380)fire(dt,1);else sparks.length=0;
+ hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
+  document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  document.getElementById('wx').textContent=data?'台北・'+W[wx][0]:'台北・天氣連線中';
+  document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°<br>室溫 --　<small>需另接溫度計</small>'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
+  h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
+}
+requestAnimationFrame(tick);
+// 輕音樂：整晚循環，音量固定，用電視遙控器調整
+const bgm=document.getElementById('bgm');
+function music(){if(bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
+music();setInterval(music,5000);
+</script></body></html>
