@@ -101,17 +101,20 @@ function music(){if(bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
 music();setInterval(music,5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
 const ASSETS=['bg/day.jpg','bg/day_nosun.jpg','bg/night.jpg','fx/night_fireworks.mp4'];
-let base=null;
-async function fingerprint(mode){
- const r=await fetch(location.href,{cache:mode});if(!r.ok)return null;const html=await r.text();
- if(html.indexOf('APP_READY')<0||html.trim().slice(-7)!=='</html>')return null;
- new Function(html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>')));
- const sizes=await Promise.all(ASSETS.map(async a=>{const h=await fetch(a,{method:'HEAD',cache:'no-store'});if(!h.ok)throw 0;return h.headers.get('content-length');}));
- return html+sizes.join();}
+// 拿「正在跑的程式」和網站上的比，拿到舊快取也不會漏掉新版
+const SELF=document.currentScript.textContent;
+let sizes0=null;
+async function latest(){
+ const r=await fetch(location.href,{cache:'reload'});if(!r.ok)return null;const html=(await r.text()).replace(/\r\n/g,'\n');
+ if(html.trim().slice(-7)!=='</html>')return null;
+ const code=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>'));
+ if(code.indexOf('APP_READY')<0)return null;
+ new Function(code);return code;}
+async function assetSizes(){return (await Promise.all(ASSETS.map(async a=>{const h=await fetch(a,{method:'HEAD',cache:'no-store'});if(!h.ok)throw 0;return h.headers.get('content-length');}))).join();}
 async function checkUpdate(){try{
- if(base===null){base=await fingerprint('force-cache');return;}
- const now=await fingerprint('reload');
- if(now!==null&&now!==base)location.reload();
+ const sizes=await assetSizes();if(sizes0===null)sizes0=sizes;
+ const code=await latest();
+ if(code!==null&&(code!==SELF||sizes!==sizes0))location.reload();
 }catch(e){}}
 if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,5*60e3);}
 </script></body></html>
