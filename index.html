@@ -89,10 +89,10 @@ function effects(late){
 }
 function lerp(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return f[i-1][1]+(f[i][1]-f[i-1][1])*t;}return f[f.length-1][1];}
 function scene(m){
- const [rise,set]=sun(),wet=W[wx][1],D=wet?.74:1,late=m>=1380||m<300;
- // 日落時間一到就切到夜景（兩張視角不同，所以 8 秒換完）；23:00 熄燈改用壓暗的白天圖
+ const [rise,set]=sun(),wet=W[wx][1],D=wet?.74:1,late=m>=1320||m<300;
+ // 日落時間一到就切到夜景（兩張視角不同，所以 8 秒換完）；22:00 熄燈改用壓暗的白天圖
  const night=!late&&m>=set;
- const b=lerp([[0,.09],[300,.09],[rise-30,.12],[rise,.5],[rise+40,D],[set-60,D],[set,.6*D],[set+1,.45],[1379,.45],[1381,.09],[1440,.09]],m);
+ const b=lerp([[0,.09],[300,.09],[rise-30,.12],[rise,.5],[rise+40,D],[set-60,D],[set,.6*D],[set+1,.45],[1319,.45],[1321,.09],[1440,.09]],m);
  const sunOut=(wx==='clear'||wx==='hot')&&m>rise&&m<set;
  const src=sunOut?'tv/bg/day.jpg':'tv/bg/day_nosun.jpg';
  if($('day').getAttribute('src')!==src)$('day').src=src;
@@ -111,7 +111,7 @@ function tick(now){
  const dt=Math.min(.5,(now-last)/1000);last=now;el+=dt;minute=taipeiMin();
  scene(minute);
  if($('day').complete&&$('day').naturalWidth&&$('night').complete&&$('night').naturalWidth)window.APP_READY=true;
- const late=minute>=1380||minute<300;
+ const late=minute>=1320||minute<300;
  hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
   const today=new Date(Date.now()+8*3600e3);document.getElementById('date').textContent=today.getUTCFullYear()+'年'+(today.getUTCMonth()+1)+'月'+today.getUTCDate()+'日';
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
