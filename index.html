@@ -125,24 +125,38 @@ const nextSong=()=>{song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.p
 bgm.addEventListener&&bgm.addEventListener('ended',nextSong);
 bgm.addEventListener&&bgm.addEventListener('error',()=>setTimeout(nextSong,15000));
 function play(){const q=bgm.play();if(q)q.catch(()=>{});}
-// 煙火秀：開啟時播放一次（10 分鐘，分 4 個檔案接著播），播完回到風景，不重播
+// 跨年煙火秀（10 分鐘，分 4 個檔案接著播），播完回到風景
 const SEG=4,sv=[document.getElementById('showA'),document.getElementById('showB')],box=document.getElementById('show');
 let showing=false,si=0,seen=0;
-const loadSeg=(v,n)=>{v.src='tv/fx/show'+n+'.mp4?v=2';v.load();};
+const loadSeg=(v,n)=>{v.dataset.seg=n;v.src='tv/fx/show'+n+'.mp4?v=2';v.load();};
 function runSeg(v){const p=v.play();if(p)p.catch(()=>{if(!showing)return;v.muted=true;const q=v.play();if(q)q.catch(endShow);});}
-function startShow(){showing=true;si=0;seen=Date.now();bgm.pause();loadSeg(sv[0],0);loadSeg(sv[1],1);runSeg(sv[0]);}
+function startShow(sec){showing=true;si=Math.min(SEG-1,sec/150|0);seen=Date.now();bgm.pause();const v=sv[si%2];
+ if(v.dataset.seg!==String(si)||!v.getAttribute('src'))loadSeg(v,si);
+ v.currentTime=sec-si*150;runSeg(v);}
 function endShow(){if(!showing)return;showing=false;box.style.opacity=0;sv.forEach(v=>v.pause());setTimeout(()=>sv.forEach(v=>{v.removeAttribute('src');v.load();}),2200);resumeMusic();}
 sv.forEach(v=>{
  v.addEventListener('playing',()=>{if(!showing||v!==sv[si%2])return;box.style.opacity=1;v.style.visibility='visible';const o=sv[(si+1)%2];o.style.visibility='hidden';
-  if(si+1<SEG&&o.dataset.seg!==String(si+1)){o.dataset.seg=si+1;loadSeg(o,si+1);}});
+  if(si+1<SEG&&(o.dataset.seg!==String(si+1)||!o.getAttribute('src')))loadSeg(o,si+1);});
  v.addEventListener('timeupdate',()=>{if(v===sv[si%2])seen=Date.now();});
  v.addEventListener('ended',()=>{if(!showing||v!==sv[si%2])return;if(si+1>=SEG){endShow();return;}si++;const n=sv[si%2];n.muted=v.muted;if(n.error)loadSeg(n,si);runSeg(n);});
  v.addEventListener('error',()=>{if(showing&&v===sv[si%2])endShow();});
 });
-sv[0].dataset.seg='0';sv[1].dataset.seg='1';
 // 網路斷掉卡住超過 30 秒就放棄，回到風景
 setInterval(()=>{if(showing&&!document.hidden&&Date.now()-seen>30e3)endShow();},5000);
 const resumeMusic=()=>play();
+// 電腦版要先按過「開始」才播；鬧鐘響的時候不播
+const canShow=()=>$('start').hidden&&!ringTimer;
+// 只在跨年播放：台北時間 1/1 00:00～00:10。中途打開就從當下時間接著播，00:10 結束
+function newYearSec(){const d=new Date(Date.now()+8*3600e3);if(d.getUTCMonth()||d.getUTCDate()!==1||d.getUTCHours())return -1;const s=d.getUTCMinutes()*60+d.getUTCSeconds();return s<600?s:-1;}
+let played=0;
+function newYear(){
+ const d=new Date(Date.now()+8*3600e3);
+ // 前 15 秒先把第一段準備好
+ if(d.getUTCMonth()===11&&d.getUTCDate()===31&&d.getUTCHours()===23&&d.getUTCMinutes()===59&&d.getUTCSeconds()>=45&&!sv[0].getAttribute('src'))loadSeg(sv[0],0);
+ const s=newYearSec(),y=d.getUTCFullYear();
+ if(s>=0&&!showing&&played!==y&&canShow()){played=y;startShow(s);}else if(s<0&&showing)endShow();
+}
+setInterval(newYear,500);
 let lock=null;
 async function awake(){try{lock=await navigator.wakeLock.request('screen');}catch(e){}}
 let ac=null,ringTimer=null,ringSince=0;
@@ -177,7 +191,7 @@ $('snoozeBtn').onclick=()=>{snoozeAt=Date.now()+600e3;store();stop();};
 function full(){const d=document;if(d.fullscreenElement)d.exitFullscreen();else{const p=d.documentElement.requestFullscreen();if(p)p.catch(()=>{});}}
 $('fullBtn').onclick=full;
 addEventListener('keydown',e=>{if(e.key==='f'||e.key==='F')full();});
-$('startBtn').onclick=()=>{$('start').hidden=true;audio();awake();startShow();};
+$('startBtn').onclick=()=>{$('start').hidden=true;audio();play();awake();};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('start').hidden)awake();});
 let idle;function wake(){$('bar').classList.remove('hide');document.body.style.cursor='';clearTimeout(idle);idle=setTimeout(()=>{$('bar').classList.add('hide');document.body.style.cursor='none';},4000);}
 addEventListener('mousemove',wake);addEventListener('touchstart',wake);wake();
