@@ -354,11 +354,12 @@ function effects(late){
 }
 function lerp(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return f[i-1][1]+(f[i][1]-f[i-1][1])*t;}return f[f.length-1][1];}
 
-// TV-Web / Desktop 2.0.1. Local time, sunlight, and moonlight share the same view.
+// TV-Web / Desktop 2.0.2. Local time, sunlight, and moonlight share the same view.
 const lightParams = new URLSearchParams(location.search);
 const lightingEnabled = lightParams.get('light') !== '0';
 const cyclePreview = lightParams.get('cycle') === '1';
 const moonPreview = lightParams.get('moon') === 'preview';
+const previewPhaseText=lightParams.get('phase');
 const cycleStart = performance.now();
 const clampLight = v => Math.max(0,Math.min(1,v));
 const radians = Math.PI/180;
@@ -430,12 +431,18 @@ function lightState(minute,rise,set,wet){
  const hourAfterDusk=minute>=set?(minute-set)/60:(minute+1440-set)/60;
  const travel=clampLight(hourAfterDusk/10);
  const moon=demo?{x:.404+.285*travel,y:.177-.07*Math.sin(Math.PI*travel),alt:14+4*Math.sin(Math.PI*travel)}:astro?.moon;
- const phase=demo?2.16:astro?.phase??0;
+ const previewPhase=previewPhaseText===null?NaN:Number(previewPhaseText);
+ const phase=demo?(Number.isFinite(previewPhase)?((previewPhase%360+360)%360)*radians:2.16):astro?.phase??0;
  const lit=(1-Math.cos(phase))*.5;
  const moonStrength=moon&&moon.alt>0?sky*lit*(wet&&!demo?.18:1)*
    clampLight(1-(Math.abs(moon.x-.5)-.35)/.48)*clampLight(moon.alt/8):0;
  return {day,sky,city,gold,blue,sunX,solar:[sunX,sunStrength,elevation],
   lunar:[moon?.x??.5,moonStrength,clampLight((moon?.alt??0)/65)],moon,phase,lit};
+}
+let moonSprite=null,moonSurface=null;
+function moonAlbedo(){
+ if(moonSurface===null)moonSurface=atob('ubm5ubm5ubm5ubm5ubm5ubm5ub/SysbB0NnSwcnJysrLy8vLzMzMzMzMzMzMzMzMysrKysrKysrKysrKy8vLy+PWv8jJzNPb4MS/vbbEydTU1NTU09PT09PT09PT09PT0NDQ0NDQ0NDQ0NDQzsb4zry3trqvq7e4tba8v7iuv8Lk1ODz9fX19fX19fX19fX11NTU1NTU1NTU1NTUx7a5tazPrKOfmJuYoq+oqq2sqbvO4cel2dnZ2dnZ2dnZ2dnZra2tra2tra2traG4r5qhkrqovcGsr7etr6CinqaZlZqfx8+gxbbR0dHR0dHR0dHR39/f39/f39/fn5iEi5601KKovYiofpHDxrSwpL+csaiau7zAr6Gw0tLS0tLS0tLSra2tra2tra2Gk6CZr7ihkpGDjouUmJWQpbagu6Kxp6unprXJ5K6vyMjIyMjIyMjIra2tra2trcGBlIapr7uDlICAiIufqZCTn6Oqtce1qp2fpp+qu8W0uc29vb29vb29p6enp6engoGFiIOejpZ+foWRgoqNiZKZoLCuvKe3qJGnqKqtvsKxyLq80dHR0dHRsrKysrKAg4SEh6GdioaBfn2BgJiSiZScn6W9qIqQqJOcmo6atqrPtOG3tMbGxsbGq6urq3iHiH+EiJCIgZGHgn5+hYKKgIWerJOnnJSMjoaOj5WPkr++vtS7wbrDw8PDqKioqIGAh4SGkZCJhox9e4KEg42GhaGes52mg3yFhYyHhaqwu8jBvr25rr/IyMjItra2qod6h4WWj4uBjXx+h4iGhYeClaSXrpCLi4mGiomFfYCmvb7Hxba2wL++1tbW1tavhHx7goqZlYGFf4GThYaHhJaOm6mif4ymgYaEjYSGiYeSy7zBr8CxqLPV0rW1xsaYf3uHgceciIN+i4iFjIKGgot9kqmknaqYgXyKhIR9g3yZzau2l6u3oMSpwcTEvb2Gr3h4g5WXhtiPi52Gg3+Eh4+UgZeesql/douDioKBgoaen4zWwqa2jYmpwc7Ovqt6e3d7gYOEiYx2kZySmJuaj4qFnJyynKKAlYh8h4eAdnmHlZSZxMKmh4SBzq2zvZKRgnGAfoCLl42KqKijoaKpp4+VjpahiIiNn6uLr5qRg4JyjIaBuq60i397ibGLvn+ChnZ1gH2Ekn6Mo6iYsLCpp5qOgoCOg4WBhpOeq45yb3KHdndypajNjYx6s8qPu7F7f3N5hXeGsqCAlrCoy7ykoaCRhoSQjXpydYyToXZ5bppwc3SJgYS4v4uCxLa4xKmkfoB7fH6MxqKRoaCrtaGelZWEi5Wgt42KgZOlj3tvf3F1eHJ2fIuSr6ippbivzrqEf355iHeUqpaXqqGgmpeGj5ltfqempqihrquioJaBfnt1gnd+hpCqnLiosZy5x8GVb3t9f3qbhoKch5WeppSOlpd6h46gqa+8s9WlnpN/dXl4i4aEipiPgpvHpru4tbaKdHOAd4KPjYSDkYihka2MhY59mpuQmqy0vciyqJWKfYJ+f6d8qI6IgHyav6mzqb6QfHSBeHuDfouCiJeUj6GanYygs52VprKvu7y5r7q6sIOFr6uupoiDf4WHjJmmsbOrcHmcgnZ/eIORiYWClKafnKrDuaetqLG/ubG3sLnoypKJsL2omYuDg4OQmaSjso7Hin92f5V+e41+nZSHlZ+bl5i6qra2tqe9wby8vNbLrpCTqKy7qoOWfIKNoKehvLu8loZ2hH2Af4qMm4CBiKSrhImjs6Cvu7fEy9PJt8jHpqeXq6vCsKCDgJKvrruvxMe5s4Kdm22CfnuFjpqJiIaip36mtqypqaW1w8Kz8MXMzLitmJewxaCGjITCr7KzzbS1tqeeiZGenXx/i4CSiJWRn3+OjKS0o7G8raunsb3K28G9n4+bsLq7lJK6saq+1amOsqSykZ+en6F7g7OvgZaJioiPnr+ssLG1urW3s8q8zdWjnJyox5qvp5iYpb3Gl8K6tbehwKWnzYF8oZ6ck4yJeYmCsa69tca8r7atrsfGxsyol5KZv6mOmJOmn8W7xMTCyb6fq6uIe3yGtaqe346EgIuPtLOutbm2r7O3urm9u8PCk6WkkpibsbCwr7S0wMCvxdHNrLSQgX5zqr2Pj5OZjoadpLKsvrioxs3Bt7qz0tOsxL6ps8HRvMals7i4wsLPxOfK07KelIV9iLmSo5CGgoKQo7mv06/Ey9i5wLzM0cK+sK+6zMHFyMmusLW1ycnJtKq8vcGkkoGHj6uDmJiEjau9ycjV08TKzbavt+SyusXGt7W1ydHSyLyttra2v7+/v7HAvbfXwquWp5KMmsPAwMDG3MjgzcrGubnGucPN0LW32rnHyOPezcN+fn5+09PT07TFuavZraWntZK7qbvRt8LYytnb1drJwMPHsbG1w8ixvLy/1tiwrrukpKSkuLi4uLius8eyrqrJs77Iqb/C5Mzm3OLC29S7wqzGwqq3r8uyu7u21MK/r6ioqKiotbW1tbW1tcK/p7nDxca5r6nF0cbS2t7G69HS1cjGwMvJrsLAxsu2y76/jo6Ojo6Ourq6urq6uriqkdqmrde6tri43c7pyOLk4tjdwMPJwrmzwczGzMSpqZWIiIiIiIiIvr6+vr6+vr7Cs7e3qK20z7++x97X3tvO19rKtrS2zr7Jx83VtLKruq2tra2tra2txMTExMTExMTExLK6r6e1wrfFwszZ5dvK3MDDwLm6u8C4vr/DxLyEtbW1tbW1tbW1t7e3t7e3t7e3t8q3s7Wfz8y817zTzMrOy8W+uMjjxcLHtsC4wZKmpqampqampqamurq6urq6urq6urq6xrrUy7u6yt3e1M3Ny8PMxMS8v8TRxMW7iYmJiYmJiYmJiYmJwsLCwsLCwsLCwsLCvrffw8rTxMnY2NzIx7m9x9rPvtvOvK22s7Ozs7Ozs7Ozs7OzxcXFxcXFxcXFxcXFxMTExMbLvrrC0dXLwszIxMrHybavr6+vrq6urq6urq6urq6uwsLCwsLCwsLCwsLCwcHBwcDAv8bCzMrH29LLx8PLysrKysrKycnJycnJycnJycnJ');
+ return moonSurface;
 }
 function showMoon(light,wet){
  const m=light.moon;
@@ -455,18 +462,42 @@ function showMoon(light,wet){
  lastMoonFrame=key;
  const ctx=moonCanvas.getContext('2d');if(!ctx)return;
  ctx.clearRect(0,0,960,540);
- const radius=cyclePreview||moonPreview?8:6,size=2*(radius+1);
- const middle=size/2,x=Math.round(m.x*960)-middle,y=Math.round(m.y*540)-middle;
- const disk=ctx.createImageData(size,size),sx=Math.sin(light.phase),sz=-Math.cos(light.phase);
+
+ // Near-side albedo projected from NASA SVS CGI Moon Kit / LRO (Ernie Wright), 48×48.
+ const albedo=moonAlbedo(),radius=cyclePreview||moonPreview?6.3:5.3;
+ const diameter=Math.ceil(2*radius+4),samples=3,size=diameter*samples;
+ if(!moonSprite){moonSprite=document.createElement('canvas');}
+ moonSprite.width=size;moonSprite.height=size;
+ const sprite=moonSprite.getContext('2d');
+ const disk=sprite.createImageData(size,size);
+ const tilt=-.24+.48*(m.x-.5),sunSide=Math.sin(light.phase);
+ const lightX=Math.cos(tilt)*sunSide,lightY=Math.sin(tilt)*sunSide;
+ const lightZ=-Math.cos(light.phase),opacity=light.sky*(wet&&!cyclePreview&&!moonPreview?.40:.91);
  for(let row=0;row<size;row++)for(let col=0;col<size;col++){
-  const u=(col+.5-middle)/radius,v=(row+.5-middle)/radius,r=u*u+v*v;
+  const u=((col+.5)/samples-diameter/2)/radius;
+  const v=((row+.5)/samples-diameter/2)/radius;
+  const r=u*u+v*v;
   if(r>=1)continue;
-  const normal=Math.sqrt(1-r),litSide=clampLight((u*sx+normal*sz+.04)*10);
-  const i=4*(row*size+col),grain=10*Math.sin(col*2.3+row*1.7);
-  disk.data[i]=230+grain;disk.data[i+1]=231+grain;disk.data[i+2]=217+grain;
-  disk.data[i+3]=255*litSide*clampLight((1-r)*7)*light.sky*(wet&&!cyclePreview&&!moonPreview?.43:.95);
+  const normal=Math.sqrt(1-r),incidence=Math.max(0,u*lightX+v*lightY+normal*lightZ);
+  const response=2*incidence/Math.max(.11,incidence+normal);
+  const albedoX=Math.min(47,Math.max(0,Math.floor((u+1)*24)));
+  const albedoY=Math.min(47,Math.max(0,Math.floor((v+1)*24)));
+  const tint=albedo.charCodeAt(albedoY*48+albedoX)/255;
+  const illumination=.027+.90*Math.pow(Math.min(1,response),.68);
+  const luminance=255*(.36+.56*tint)*illumination;
+  const i=4*(row*size+col);
+  disk.data[i]=luminance*1.025;disk.data[i+1]=luminance*1.012;disk.data[i+2]=luminance*.965;
+  disk.data[i+3]=255*opacity*clampLight((1-r)*20)*(.17+.83*clampLight(incidence*12));
  }
- ctx.putImageData(disk,x,y);
+ sprite.putImageData(disk,0,0);
+ const x=m.x*960,y=m.y*540;
+ const glow=ctx.createRadialGradient(x,y,radius*.5,x,y,radius*2.35);
+ glow.addColorStop(0,'rgba(190,199,216,'+(.087*light.lit*opacity)+')');
+ glow.addColorStop(1,'rgba(190,199,216,0)');
+ ctx.fillStyle=glow;ctx.fillRect(x-radius*2.4,y-radius*2.4,radius*4.8,radius*4.8);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(moonSprite,x-diameter/2,y-diameter/2,diameter,diameter);
+
 }
 function applyLandscapeLight(light,wet){
  const day=$('day'),night=$('night'),tint=$('tint');
@@ -836,7 +867,7 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
   float moonWidth=.034+.091*directMoon.z+s*.035;
   float moonBand=1.-smoothstep(moonWidth*.18,moonWidth,abs(uv.x-directMoon.x+(v-.5)*.017));
   float moonFlecks=smoothstep(.08,.47,w+.21*(a-.5))*mix(.33,1.,a);
-  nightCol+=vec3(.40,.59,.73)*(.095+moonFlecks*.63+sparkle*.56)*directMoon.y*moonBand;
+  nightCol+=vec3(.50,.59,.69)*(.052+moonFlecks*.55+sparkle*.56)*directMoon.y*moonBand;
   // Each light group affects its own existing reflection, fading toward the foreground.
   vec4 distanceToLights=abs((uv.x+shift.x)*800.-vec4(323.,400.,478.,672.));
   vec4 reflectedLights=1.-smoothstep(vec4(1.),vec4(9.,7.,7.,8.),distanceToLights);
