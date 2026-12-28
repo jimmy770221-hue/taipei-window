@@ -961,7 +961,7 @@ if(PREVIEW){
  if(/[?&]water=0(?:&|$)/.test(location.search))return;
  const day=$('day'),night=$('night'),c=document.createElement('canvas');
  c.id='bayWater';c.className='l';c.width=1280;c.height=720;c.style.pointerEvents='none';
- let bakedSurfReady=false;
+ let bakedSurfReady=false,tidalReady=false;
  let gl,program,stopped=false,previous=0,elapsed=0,delay=67,slow=0;
  function stop(e){stopped=true;c.remove();console.warn('Bay water disabled',e);}
  c.addEventListener('webglcontextlost',stop);
@@ -982,11 +982,27 @@ if(PREVIEW){
  uniform vec4 cityBands;
  uniform vec3 directSun, directMoon;
  uniform float seaState, timeLighting;
+ uniform sampler2D tideMaterials,tideMap;
+ uniform float tideEnabled,tidalLevel,tidalWet;
  uniform sampler2D beachMap,surfAtlas;
  uniform float bakedSurf;
  uniform float shoreDetail;
  float n(vec2 p){return texture2D(grain,p/128.).r;}
  vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
+
+ vec3 tideMaterial(vec2 pos,vec2 quadrant){
+  return texture2D(tideMaterials,(clamp(pos,vec2(.00055),vec2(.99945))+quadrant)*.5).rgb;
+ }
+ vec3 tideMotion(float along,float seconds){
+  float frame=mod(seconds*7.,168.);
+  float y=floor(frame),f=fract(frame);
+  vec2 origin=vec2(960.,540.);
+  vec2 atlasSize=vec2(1920.,1080.);
+  float x=along*71.+.5;
+  return mix(texture2D(tideMaterials,(origin+vec2(x,y+.5))/atlasSize).rgb,
+             texture2D(tideMaterials,(origin+vec2(x,mod(y+1.,168.)+.5))/atlasSize).rgb,f);
+ }
+
  void main(){
   vec2 uv=vec2(gl_FragCoord.x,720.-gl_FragCoord.y)/vec2(1280.,720.);
   vec2 p=uv*vec2(1220.,686.25);
@@ -1001,7 +1017,10 @@ if(PREVIEW){
   if(shoreDetail>3.5)shore=texture2D(beachMap,uv);
   float sd=shore.r*68.-34.;
   bool layeredBeach=shoreDetail>3.5&&shore.a>.97&&abs(sd)<25.;
-  if(mask<=.001&&!surfZone&&!layeredBeach){gl_FragColor=vec4(0.);return;}
+  vec4 tidalMap=vec4(0.);
+  if(tideEnabled>.5)tidalMap=texture2D(tideMap,uv);
+  bool tidalBeach=tideEnabled>.5&&tidalMap.a>.001;
+  if(mask<=.001&&!surfZone&&!layeredBeach&&!tidalBeach){gl_FragColor=vec4(0.);return;}
   float s=clamp((y-341.)/344.,0.,1.);
   vec2 q=vec2((x-620.)/(7.+13.*s),log(1.+5.*s)*134.);
   float a=n(q*vec2(1.2,1.65)+vec2(.56,-1.07)*t);
@@ -1166,6 +1185,54 @@ if(PREVIEW){
     alpha=mix(alpha,1.,join);
    }
   }
+
+  if(tidalBeach){
+   float along=tidalMap.b;
+   float crossDist=(tidalMap.r*65280.+tidalMap.g*255.)*(180./65535.)-60.;
+   float band=1.45+7.2*pow(along,.87);
+   float cross=crossDist/band;
+   float activeTide=tidalLevel;
+   vec3 current=tideMotion(along,t);
+   float uneven=(n(vec2(along*199.,t*.69))-.5)*.135;
+   float push=(current.r*3.-1.2+uneven)*(1.+seaState*.21);
+   float previous=max(current.r,max(tideMotion(along,t-1.7).r,tideMotion(along,t-3.1).r))*3.-1.2;
+   float wetLimit=min(-tidalWet*.97-1.52,-activeTide*.82-previous-.22);
+   float damp=smoothstep(wetLimit,wetLimit+.51,cross);
+   vec3 dryDay=tideMaterial(uv,vec2(0.,0.));
+   vec2 towardBeach=normalize(vec2(smoothstep(.025,.24,along),mix(-.95,.81,smoothstep(.14,.73,along))));
+   vec2 beachOffset=towardBeach*vec2(.013,.022)*(.60+.40*along);
+   vec3 actualBeachLight=texture2D(baseN,uv+beachOffset).rgb;
+   vec3 dryNight=mix(dryDay*vec3(.68,.47,.31),actualBeachLight,.73);
+   vec3 drawnWet=tideMaterial(uv,vec2(1.,0.));
+   vec3 wetDay=mix(dryDay*vec3(.73,.70,.66),drawnWet,1.-smoothstep(.22,1.52,cross));
+   vec3 wetNight=mix(dryNight*.88,wetDay*vec3(.58,.43,.31),.21);
+   vec3 drySand=mix(tone(dryDay,1.-.4*wet)*bright,dryNight*(1.-.2*wet),dusk);
+   vec3 wetSand=mix(tone(wetDay,1.-.4*wet)*bright,wetNight*(1.-.22*wet),dusk);
+   vec3 ground=mix(drySand,wetSand,damp);
+   float waveDepth=cross+activeTide+push;
+   float cover=smoothstep(-.06,.32,waveDepth);
+   vec3 seaDay=tideMaterial(uv+shift*.53,vec2(0.,1.));
+   vec3 ocean=mix(tone(seaDay,1.-.4*wet)*bright,
+     tone(nightCol,1.-.3*wet)*(1.-.18*wet),dusk);
+   vec3 waterFace=mix(ground,ocean,smoothstep(.02,1.62,waveDepth));
+   waterFace+=mix(vec3(.012,.032,.04)*bright,vec3(.015,.023,.027),dusk)*(1.-smoothstep(.1,1.,waveDepth));
+   float crest=1.-smoothstep(.045,.49,abs(waveDepth-.23+(n(vec2(along*517.,t*.78))-.5)*.31));
+   float trail=smoothstep(.2,.47,waveDepth)*(1.-smoothstep(.72,1.55,waveDepth));
+   float lace=smoothstep(.28,.80,n(vec2(along*693.+t*.31,cross*11.-t*.78)));
+   float advancing=smoothstep(.38,.77,current.g);
+   float foam=clamp((crest*(.19+.69*advancing)*(.66+.34*lace)+trail*lace*current.b*.8)*
+      smoothstep(0.,.20,waveDepth),0.,.88);
+   vec3 foamColor=mix(vec3(.91,.96,.95)*bright,vec3(.44,.49,.52)*(1.-.18*wet),dusk);
+   vec3 replacement=mix(ground,mix(waterFace,foamColor,foam),cover);
+   float seam=1.;
+   if(uv.x>=.6666&&uv.y<.667)seam*=smoothstep(0.,.044,uv.x-.6666);
+   if(uv.y>=.6666&&uv.x<.667)seam*=smoothstep(0.,.027,uv.y-.6666);
+   float patch=tidalMap.a*seam*(1.-smoothstep(2.50,6.6,cross))*smoothstep(-4.05,-3.05,cross);
+   float previousAlpha=alpha*(1.-patch);
+   alpha=previousAlpha+patch;
+   color=(color*previousAlpha+replacement*patch)/max(.001,alpha);
+  }
+
   gl_FragColor=vec4(color,alpha);
  }`);
   gl.linkProgram(program);
@@ -1254,9 +1321,56 @@ if(PREVIEW){
    }
   }
 
-  gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
+  gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,384);
+  loadTidalMaterials(texture).catch(()=>{});
   $('tint').parentNode.insertBefore(c,$('harbourMotion')||cityLights?.canvas||activeAtmosphere?.canvas||$('tint'));
  }
+
+ // TV-Web / Desktop 2.4.0 · Approved shoreline layers in the regular wallpaper.
+ const tideMode=new URLSearchParams(location.search).get('tide');
+ function tideAt(minutes){
+  // Illustrative harmonics. The composite bay has no local tide gauge.
+  const lunar=2*Math.PI*minutes/(12*60+25);
+  const solar=2*Math.PI*minutes/(12*60);
+  return 1.34*(.74*Math.cos(lunar)+.24*Math.cos(solar));
+ }
+ function tides(now){
+  if(tideMode==='high')return [1.23,1.23];
+  if(tideMode==='low')return [-1.23,.38];
+  if(tideMode==='cycle'){
+   const a=now/1000;
+   return [1.22*Math.cos(a*Math.PI/15),1.22*Math.cos((a-5)*Math.PI/15)];
+  }
+  const m=(Date.now()-Date.UTC(2026,0,1))/60000;
+  const level=tideAt(m);
+  let recent=level;
+  for(const delay of [7,19,37])recent=Math.max(recent,tideAt(m-delay)-delay*.005);
+  return [level,recent];
+ }
+ async function loadTidalMaterials(texture){
+  if(tideMode==='legacy'||!naturalEnabled||shoreDetailLevel!==4)return;
+  if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)<8||gl.getParameter(gl.MAX_TEXTURE_SIZE)<1920)return;
+  const baseURL=new URL('../../preview/tide/',day.src);
+  const images=await Promise.all(['dry-plate.webp','wet-plate.webp','sea-plate.webp','swash.png','geometry.png'].map(async name=>{
+   const img=new Image();img.src=new URL(name,baseURL).href;await img.decode();return img;
+  }));
+  if(stopped||images[3].naturalWidth!==72||images[3].naturalHeight!==168||
+    images[4].naturalWidth!==960||images[4].naturalHeight!==540)return;
+  const plates=document.createElement('canvas');plates.width=1920;plates.height=1080;
+  const ctx=plates.getContext('2d');if(!ctx)return;
+  images.slice(0,3).forEach((img,i)=>ctx.drawImage(img,(i%2)*960,Math.floor(i/2)*540,960,540));
+  ctx.drawImage(images[3],960,540);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+  try{
+   texture(6,'tideMaterials');gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,plates);
+   texture(7,'tideMap');gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[4]);
+   tidalReady=gl.getError()===gl.NO_ERROR;
+  }finally{
+   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.BROWSER_DEFAULT_WEBGL);
+   plates.width=plates.height=1;
+  }
+ }
+
  const loaded=[];
  function upload(img,i){
   if(loaded[i]===img.src)return;
@@ -1286,6 +1400,11 @@ if(PREVIEW){
    gl.uniform4f(gl.getUniformLocation(program,'cityBands'),bands?.[0]||0,bands?.[1]||0,bands?.[2]||0,bands?.[3]||0);
    uniform('shoreDetail',shoreDetailLevel);
    uniform('bakedSurf',bakedSurfReady?1:0);
+   uniform('tideEnabled',tidalReady?1:0);
+   if(tidalReady){
+    const [level,recent]=tides(now);
+    uniform('tidalLevel',level);uniform('tidalWet',Math.max(level,recent));
+   }
    uniform('seaState',coastalWeather);uniform('timeLighting',lightingEnabled?1:0);
    const sunUniform=landscapeLight.solar,moonUniform=landscapeLight.lunar;
    gl.uniform3f(gl.getUniformLocation(program,'directSun'),sunUniform[0],sunUniform[1],sunUniform[2]);
