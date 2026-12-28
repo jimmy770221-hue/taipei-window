@@ -27,6 +27,8 @@ input[type=range]{width:100%;accent-color:#e59a55}
 #scanBox{position:relative;margin-bottom:10px}#scanBox[hidden]{display:none}
 #cam{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#000;border-radius:12px}
 #scanMsg{color:#e8b27a;font-size:14px;margin:6px 0;min-height:1em}
+#devices{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#devices:empty{display:none}#devices button{flex:1;min-width:90px;padding:12px 8px}
+#devices button.add{flex:0 0 auto;min-width:0;border-style:dashed}
 input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;border-radius:10px;border:1px solid #6b5443;background:#0f0c0a;color:#eee3d6}
 </style>
 </head>
@@ -34,13 +36,14 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;bo
 <main>
 <h1>台北落地窗遙控器</h1>
 <div id="link">尚未連線</div>
+<nav id="devices"></nav>
 <section id="pair" hidden>
  <p>請在電腦版按「遙控」，或在電視功能表選「配對碼及 QR 碼」，再掃描 QR 碼或輸入配對碼。</p>
  <div class="row"><button id="scanBtn">掃描 QR 碼</button><button id="scanStop" disabled>停止掃描</button></div>
  <div id="scanBox" hidden><video id="cam" playsinline muted></video></div>
  <p id="scanMsg"></p>
  <p><input type="text" id="code" placeholder="20 個字的配對碼" autocapitalize="off" autocomplete="off" spellcheck="false"></p>
- <div class="row"><button id="pairBtn">連線</button></div>
+ <div class="row"><button id="pairBtn">連線</button><button id="cancelBtn">取消</button></div>
 </section>
 <section id="panel" hidden>
  <div id="view"><iframe id="frame" title="同步預覽" src="index.html?preview=1"></iframe><div id="cover">等待畫面回應…</div></div>
@@ -49,20 +52,42 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;bo
  <label for="vol">背景音樂音量 <span id="volText"></span></label>
  <input type="range" id="vol" min="0" max="100" step="5">
  <div class="row" style="margin-top:12px"><button id="muteBtn">靜音</button><button id="nextBtn">下一首</button></div>
- <div class="row"><button id="showBtn">播放煙火</button><button id="forgetBtn">更換配對碼</button></div>
+ <div class="row"><button id="showBtn">播放煙火</button><button id="forgetBtn">移除這台</button></div>
 </section>
 </main>
 <script src="link.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let code='',link=null,state=null,heard=0,online=false,volHold=0;
-try{code=localStorage.getItem('remoteCode')||'';}catch(e){}
-if(WWLink.valid(location.hash.slice(1)))code=location.hash.slice(1);
+let code='',link=null,state=null,heard=0,online=false,volHold=0,volTimer,gen=0;
+// 配對過的裝置都記在手機上：[{code,type}]，type 是 'tv' 或 'pc'（第一次收到回應才知道）
+let devices=[];
+try{devices=(JSON.parse(localStorage.getItem('remoteDevices'))||[]).filter(d=>d&&WWLink.valid(d.code));
+ const old=localStorage.getItem('remoteCode');if(!devices.length&&WWLink.valid(old))devices=[{code:old,type:''}];
+ code=localStorage.getItem('remoteCurrent')||'';}catch(e){}
+function save(){try{localStorage.setItem('remoteDevices',JSON.stringify(devices));localStorage.setItem('remoteCurrent',code);localStorage.removeItem('remoteCode');}catch(e){}}
+function add(c){if(!devices.some(d=>d.code===c))devices.push({code:c,type:''});code=c;save();}
+if(!devices.some(d=>d.code===code))code=devices.length?devices[0].code:'';
+function fromHash(){const c=location.hash.slice(1);if(!WWLink.valid(c))return false;add(c);history.replaceState(null,'',location.pathname+location.search);return true;}
+fromHash();
+const names=()=>{const n={};return devices.map(d=>{const base=d.type==='tv'?'電視':d.type==='pc'?'電腦':'裝置';n[base]=(n[base]||0)+1;
+ return devices.filter(x=>x.type===d.type).length>1||!d.type?base+' '+n[base]:base;});};
+function tabs(){
+ const nav=$('devices'),label=names();nav.textContent='';
+ if(!devices.length)return;
+ devices.forEach((d,i)=>{const b=document.createElement('button');b.textContent=label[i];b.className=d.code===code&&$('pair').hidden?'on':'';b.onclick=()=>choose(d.code);nav.appendChild(b);});
+ const b=document.createElement('button');b.textContent='＋ 新增';b.className='add';b.onclick=adding;nav.appendChild(b);
+}
+// 關掉目前的連線；還沒送出的音量也取消，避免送到別台
+function drop(){gen++;clearTimeout(volTimer);volHold=0;if(link)link.close();link=null;state=null;heard=0;online=false;
+ document.querySelectorAll('#panel button').forEach(b=>b.className='');}
+function adding(){drop();$('pair').hidden=false;$('panel').hidden=true;$('cancelBtn').hidden=!devices.length;$('code').value='';$('scanMsg').textContent='';$('link').textContent='新增裝置';$('link').className='';tabs();}
+function choose(c){stopScan();drop();code=c;save();start();}
 function fit(){$('frame').style.transform='scale('+($('view').clientWidth/1280)+')';}
 addEventListener('resize',fit);
 function preview(){if(state)$('frame').contentWindow.postMessage({wwPreview:{curtain:state.curtain}},location.origin);}
 $('frame').onload=preview;
 function render(){
+ if($('panel').hidden)return;
  const alive=online&&state&&Date.now()-heard<45e3,who=state&&state.device==='tv'?'電視版':'電腦版';
  $('link').textContent=!online?'連線到中繼站中…':alive?'已連上'+who:'找不到畫面（請確認電視或電腦開著，而且遙控已開啟）';
  $('link').className=alive?'ok':'';
@@ -79,24 +104,28 @@ function render(){
 }
 const send=m=>link&&link.send(m);
 async function start(){
- $('pair').hidden=WWLink.valid(code);$('panel').hidden=!WWLink.valid(code);
- if(!WWLink.valid(code))return;
- try{localStorage.setItem('remoteCode',code);}catch(e){}
- fit();
- link=await WWLink.open(code,'remote',m=>{if(m&&m.state){state=m.state;heard=Date.now();preview();render();}},v=>{online=v;if(v)send({do:'hello'});render();});
- render();
+ if(!WWLink.valid(code)){adding();$('link').textContent='尚未連線';return;}
+ $('pair').hidden=true;$('panel').hidden=false;tabs();fit();render();
+ const my=++gen,dev=devices.find(d=>d.code===code);
+ const l=await WWLink.open(code,'remote',m=>{if(my!==gen||!m||!m.state)return;state=m.state;heard=Date.now();
+   const type=state.device==='tv'?'tv':'pc';if(dev.type!==type){dev.type=type;save();tabs();}preview();render();},
+  v=>{if(my!==gen)return;online=v;if(v)setTimeout(()=>send({do:'hello'}),0);render();});
+ if(my!==gen){l.close();return;}
+ link=l;send({do:'hello'});render();
 }
 setInterval(()=>{if(link){send({do:'hello'});render();}},15e3);
 setInterval(render,3000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)send({do:'hello'});});
 document.querySelectorAll('[data-curtain]').forEach(b=>b.onclick=()=>send({do:'curtain',value:b.dataset.curtain==='1'}));
-let volTimer;
 $('vol').oninput=()=>{volHold=Date.now();$('volText').textContent=$('vol').value+'%';clearTimeout(volTimer);volTimer=setTimeout(()=>send({do:'volume',value:$('vol').value/100}),150);};
 $('muteBtn').onclick=()=>send({do:'mute',value:!state.muted});
 $('nextBtn').onclick=()=>send({do:'next'});
 $('showBtn').onclick=()=>send({do:'show',value:!state.showing});
-$('forgetBtn').onclick=()=>{try{localStorage.removeItem('remoteCode');}catch(e){}location.hash='';location.reload();};
-$('pairBtn').onclick=()=>{stopScan();const v=$('code').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(!WWLink.valid(v)){alert('配對碼應該是 20 個字');return;}code=v;start();};
+$('forgetBtn').onclick=()=>{if(!confirm('要從手機移除這台嗎？之後要重新掃描 QR 碼才能控制。'))return;
+ devices=devices.filter(d=>d.code!==code);code=devices.length?devices[0].code:'';save();choose(code);};
+$('cancelBtn').onclick=()=>choose(code);
+addEventListener('hashchange',()=>{if(fromHash())choose(code);});
+$('pairBtn').onclick=()=>{stopScan();const v=$('code').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(!WWLink.valid(v)){alert('配對碼應該是 20 個字');return;}add(v);choose(v);};
 // 相機掃描 QR 碼：影像只在手機上辨識，不上傳；只接受配對碼，不會開啟 QR 裡的網址
 let cam=null,scanGen=0;
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -119,7 +148,7 @@ async function scan(){
    if(w&&h){canvas.width=w;canvas.height=h;ctx.drawImage(v,0,0,w,h);
     const found=jsQR(ctx.getImageData(0,0,w,h).data,w,h);
     if(found){const c=codeFrom(found.data);
-     if(c){stopScan();$('scanMsg').textContent='';code=c;history.replaceState(null,'','#'+c);start();return;}
+     if(c){add(c);choose(c);return;}
      $('scanMsg').textContent='這不是台北落地窗的配對 QR 碼';}}
    setTimeout(tick,200);
   };
