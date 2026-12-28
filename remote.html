@@ -32,12 +32,12 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;bo
 <h1>台北落地窗遙控器</h1>
 <div id="link">尚未連線</div>
 <section id="pair" hidden>
- <p>請在電腦版按「遙控」，把配對碼輸入這裡。</p>
+ <p>請在電腦版按「遙控」，或在電視按遙控器「上鍵」，把配對碼輸入這裡。</p>
  <p><input type="text" id="code" placeholder="20 個字的配對碼" autocapitalize="off" autocomplete="off" spellcheck="false"></p>
  <div class="row"><button id="pairBtn">連線</button></div>
 </section>
 <section id="panel" hidden>
- <div id="view"><iframe id="frame" title="同步預覽" src="index.html?preview=1"></iframe><div id="cover">等待電腦版回應…</div></div>
+ <div id="view"><iframe id="frame" title="同步預覽" src="index.html?preview=1"></iframe><div id="cover">等待畫面回應…</div></div>
  <div class="note">同步預覽：依照對方目前的狀態重畫，雲和海浪的位置不會完全相同。</div>
  <div class="row"><button data-curtain="1">拉上窗簾</button><button data-curtain="0">拉開窗簾</button></div>
  <label for="vol">背景音樂音量 <span id="volText"></span></label>
@@ -57,11 +57,11 @@ addEventListener('resize',fit);
 function preview(){if(state)$('frame').contentWindow.postMessage({wwPreview:{curtain:state.curtain}},location.origin);}
 $('frame').onload=preview;
 function render(){
- const alive=online&&state&&Date.now()-heard<45e3;
- $('link').textContent=!online?'連線到中繼站中…':alive?'已連上電腦版':'找不到電腦版（請確認它開著，而且遙控已開啟）';
+ const alive=online&&state&&Date.now()-heard<45e3,who=state&&state.device==='tv'?'電視版':'電腦版';
+ $('link').textContent=!online?'連線到中繼站中…':alive?'已連上'+who:'找不到畫面（請確認電視或電腦開著，而且遙控已開啟）';
  $('link').className=alive?'ok':'';
  document.querySelectorAll('#panel button:not(#forgetBtn),#vol').forEach(e=>e.disabled=!alive);
- const cover=!alive?'等待電腦版回應…':!state.started?'電腦版還沒按「開始」：音樂和煙火要先在電腦上按一次':state.ringing?'電腦版鬧鐘響鈴中':state.showing?'煙火播放中':'';
+ const cover=!alive?'等待畫面回應…':!state.started?'電腦版還沒按「開始」：音樂和煙火要先在電腦上按一次':state.ringing?'電腦版鬧鐘響鈴中':state.showing?'煙火播放中':'';
  $('cover').hidden=!cover;$('cover').textContent=cover;
  if(!state)return;
  document.querySelectorAll('[data-curtain]').forEach(b=>b.className=(b.dataset.curtain==='1')===state.curtain?'on':'');
