@@ -66,6 +66,10 @@ function withCwa(d,w){const o=w&&w.ok&&w.obs;
  else if(c.weather_code===undefined||(r&&c.weather_code>=51))c.weather_code=3;
  return {...d,current:c,cwaRain:r,wxText:t,warnings:w.warnings||[]};}
 // TV-Web / 電腦版 2.2.0 · 天氣名稱照氣象署預報原文；雨量站測到下雨而預報沒寫雨、或達大雨以上等級時，顯示實際狀況
+// TV-Web / 電腦版 2.3.0 · 月相名稱：當天（台北時間）遇到朔、上弦、望、下弦就顯示該名稱，與天文年曆的日期一致
+function moonName(){if(!window.Astronomy)return '';const day=864e5,t=Math.floor((Date.now()+8*3600e3)/day)*day-8*3600e3,
+ q=ms=>Math.floor(Astronomy.MoonPhase(new Date(ms))/90),a=q(t),b=q(t+day);
+ return a!==b?['新月','上弦月','滿月','下弦月'][b]:['眉月','盈凸月','虧凸月','殘月'][a];}
 function wxName(){const t=data.wxText,n=W[wx][0];
  if(!t||['pour','torrent','torrent2','torrent3','hail','typhoon'].includes(wx))return n;
  return ['drizzle','rain','thunder'].includes(wx)&&!/雨/.test(t)?n:t;}
@@ -704,6 +708,7 @@ function tick(now){
   const today=new Date(Date.now()+8*3600e3);document.getElementById('date').textContent=today.getUTCFullYear()+'年'+(today.getUTCMonth()+1)+'月'+today.getUTCDate()+'日';
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+wxName():'內湖・天氣連線中';
+  const mn=moonName();if(mn){const w=document.getElementById('wx');w.append(document.createElement('br'),'月相：'+mn);}
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':'')+(data.warnings&&data.warnings.length?'<br><small>氣象署：'+data.warnings.join('、')+'</small>':''):'';
   h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
