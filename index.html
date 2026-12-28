@@ -95,7 +95,7 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
  thunder:[['stormcloud',1],['fog',.3],['lightning',1],['heavy',1]],
  typhoon:[['stormcloud',1],['fog',.45],['typhoon',1]],
  hail:[['stormcloud',.9],['fog',.2],['medium',1],['hail',1]]};
- // TV-Web 1.2.0 · Weather-driven clouds and their shadows.
+ // TV-Web 1.2.1 · Weather-driven clouds and their shadows. 雲可遮住高樓與山頂，往低處漸淡。
  function createAtmosphere() {
   if (new URLSearchParams(location.search).get('sky') === '0') return null;
   const canvas = document.createElement('canvas');
@@ -106,7 +106,7 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
   const ctx = canvas.getContext('2d', {alpha:true});
   if (!ctx) return null;
   const frame = ctx.createImageData(width, height);
-  // Coordinates from the shared waterfront skyline. Leave clearance for the bridge and tower.
+  // Coordinates from the shared waterfront skyline; used for ground shadows.
   const skyline = [0,246, 55,233, 90,214, 160,216, 240,237, 290,254,
     355,233, 453,207, 482,190, 505,198, 585,237, 624,250, 631,230, 639,100, 670,100, 681,250, 727,246, 790,260, 891,248,
     960,212, 992,193, 1030,189, 1060,220, 1110,221, 1160,229, 1219,246, 1220,246];
@@ -159,30 +159,39 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
     for (let col = 0; col < width; col++) {
      const x = (col+.5)/width, i = 4*(row*width+col);
      const horizon = skyLimit[col];
-     if (y < horizon) {
-      const edge = clamp((horizon-y)*70);
+     // 地面雲影（山脊線以下）
+     let under = 0;
+     if (y >= horizon && shadowStrength > 0) {
+      // The projection shares the sky's cloud field and wind offset.
+      const u = (x-.5)*7.8 + 4-travel + .68*Math.cos(Math.PI*clamp((minute-rise)/(set-rise)));
+      const v = 1.6 + (y-.32)*3.1;
+      under = shadowStrength * clamp((cloud(u,v)-coverage+.06)*5) * clamp((y-horizon)*18);
+     }
+     // 雲層：參考高度 200 以上完整，290 以下消失，中間漸淡（蓋得住 101 上段與山頂）
+     let high = clamp((290 - y*686.25)/90);
+     high = high*high*(3-2*high);
+     let alpha = 0, r = 0, g = 0, b = 0;
+     if (high > 0) {
       const perspective = 1 + 1.6*y;
       const u = (x-.5)*6*perspective + 4-travel;
       const v = 13*y + 13*y*y;
       const f = cloud(u,v);
       const wisps = noise(u*1.75-travel*.48+7,v*2.7+9);
-      const alpha = clamp((f+.075*(wisps-.5)-coverage)*7)*edge;
       const light = clamp(.65+(f-noise(u-.16,v-.13))*1.7);
       const warmth = twilight*(wet?.30:1);
-      pixels[i] = mix(mix(165,254,light)+warmth*11,46+40*light,dark)*(wet?.74:1);
-      pixels[i+1] = mix(mix(181,253,light)-warmth*13,54+40*light,dark)*(wet?.80:1);
-      pixels[i+2] = mix(mix(207,254,light)-warmth*34,75+44*light,dark)*(wet?.86:1);
-      pixels[i+3] = 255*alpha*(wet?.91:.84)*(1-.42*dark);
-     } else if (shadowStrength > 0) {
-      // The projection shares the sky's cloud field and wind offset.
-      const u = (x-.5)*7.8 + 4-travel + .68*Math.cos(Math.PI*clamp((minute-rise)/(set-rise)));
-      const v = 1.6 + (y-.32)*3.1;
-      const shade = clamp((cloud(u,v)-coverage+.06)*5) * clamp((y-horizon)*18);
-      pixels[i] = 15; pixels[i+1] = 27; pixels[i+2] = 45;
-      pixels[i+3] = 255*shadowStrength*shade;
-     } else {
-      pixels[i+3] = 0;
+      alpha = clamp((f+.075*(wisps-.5)-coverage)*7)*high*(wet?.91:.84)*(1-.42*dark);
+      r = mix(mix(165,254,light)+warmth*11,46+40*light,dark)*(wet?.74:1);
+      g = mix(mix(181,253,light)-warmth*13,54+40*light,dark)*(wet?.80:1);
+      b = mix(mix(207,254,light)-warmth*34,75+44*light,dark)*(wet?.86:1);
      }
+     // 雲疊在雲影上
+     const total = alpha + under*(1-alpha), rest = under*(1-alpha);
+     if (total > 0) {
+      pixels[i] = (r*alpha + 15*rest)/total;
+      pixels[i+1] = (g*alpha + 27*rest)/total;
+      pixels[i+2] = (b*alpha + 45*rest)/total;
+     }
+     pixels[i+3] = 255*total;
     }
    }
    ctx.putImageData(frame,0,0);
