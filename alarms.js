@@ -23,14 +23,19 @@ const make={
 };
 const LEN={bell:72*.042,beep:3,siren:3,alert:3,soft:2.4},cache={};
 function buffer(id){return cache[id]||(cache[id]=new Promise(ok=>{const o=new OfflineAudioContext(1,Math.round(44100*LEN[id]),44100);make[id](o,o.destination,0);o.oncomplete=e=>ok(e.renderedBuffer);o.startRendering();}));}
-let gen=0,src=null,previewT=0,cycle=0;
-function silence(){gen++;clearTimeout(previewT);if(src){src.stop();src.disconnect();out.disconnect();src=out=null;}}
+let gen=0,src=null,master=null,previewT=0,cycle=0,level=1,previewing=false;
+// 鬧鐘音量（和背景音樂分開），10%～100%
+function setVolume(v){v=+v;if(!(v>=.1))v=.1;level=Math.min(1,v);if(master)master.gain.value=level;return level;}
+function mark(v){if(previewing===v)return;previewing=v;if(api.onpreview)api.onpreview(v);}
+function silence(){gen++;clearTimeout(previewT);if(src){src.stop();src.disconnect();out.disconnect();master.disconnect();src=out=master=null;}mark(false);}
 function loop(id){silence();const my=gen,c=audio();if(!make[id])id='bell';
  buffer(id).then(b=>{if(my!==gen)return;out=c.createGain();if(id==='soft'){out.gain.setValueAtTime(.05,c.currentTime);out.gain.linearRampToValueAtTime(.35,c.currentTime+30);}
-  out.connect(c.destination);src=c.createBufferSource();src.buffer=b;src.loop=true;src.connect(out);src.start();});}
+  master=c.createGain();master.gain.value=level;out.connect(master);master.connect(c.destination);src=c.createBufferSource();src.buffer=b;src.loop=true;src.connect(out);src.start();});}
 function stop(){clearInterval(cycle);cycle=0;silence();}
 // 試聽 8 秒
-function preview(id){stop();loop(id);previewT=setTimeout(silence,8000);}
+function preview(id){stop();loop(id);mark(true);previewT=setTimeout(silence,8000);}
+// 只停試聽，不會停掉正在響的鬧鐘
+function stopPreview(){if(previewing)silence();}
 const RING=300,REST=60;
 // 正式響鈴：連續響 5 分鐘。repeat 時休息 60 秒再響，一直到呼叫 stop()
 // tick(正在響, 休息剩幾秒) 每半秒呼叫一次；不重複時響完呼叫 end()
@@ -38,5 +43,22 @@ function start(id,repeat,tick,end){stop();const t0=Date.now();let on=null;
  const step=()=>{const s=(Date.now()-t0)/1000;if(!repeat&&s>=RING){stop();end();return;}
   const pos=s%(RING+REST),now=pos<RING;if(now!==on){on=now;now?loop(id):silence();}tick(now,now?0:Math.ceil(RING+REST-pos));};
  cycle=setInterval(step,500);step();}
-window.WWAlarm={list,start,stop,preview,make,unlock:audio,name:id=>(list.find(x=>x[0]===id)||list[0])[1]};
+const TIME=/^([01]\d|2[0-3]):[0-5]\d$/;
+const cleanDays=v=>[0,1,2,3,4,5,6].filter(d=>Array.isArray(v)&&v.includes(d));
+// 今天這個時間已經過了（含這一分鐘），今天就不響
+function passed(time){const d=new Date(Date.now()+8*3600e3),[h,mm]=time.split(':');return d.getUTCHours()*60+d.getUTCMinutes()>=+h*60+ +mm?d.toISOString().slice(0,10):'';}
+// 手機遙控改鬧鐘清單（電腦版、電視版共用）。有改到回傳 true
+function edit(m,alarms){
+ if(m.do==='alarmAdd'){
+  if(!TIME.test(m.time)||alarms.length>=20)return false;
+  const days=cleanDays(m.days);
+  alarms.push({time:m.time,days,on:true,done:passed(m.time)});return true;}
+ if(m.do!=='alarmToggle'&&m.do!=='alarmDel'&&m.do!=='alarmSet')return false;
+ const a=alarms[m.i];if(!a||a.time!==m.time)return false;
+ if(m.do==='alarmDel')alarms.splice(m.i,1);
+ else if(m.do==='alarmSet'){if(!TIME.test(m.newTime))return false;Object.assign(a,{time:m.newTime,days:cleanDays(m.days),on:true,done:passed(m.newTime)});}
+ else{a.on=!!m.on;a.done='';}
+ return true;
+}
+const api=window.WWAlarm={edit,passed,list,start,stop,preview,stopPreview,setVolume,previewing:()=>previewing,make,unlock:audio,name:id=>(list.find(x=>x[0]===id)||list[0])[1]};
 })();

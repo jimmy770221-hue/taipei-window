@@ -27,6 +27,12 @@ input[type=range]{width:100%;accent-color:#e59a55}
 #scanBox{position:relative;margin-bottom:10px}#scanBox[hidden]{display:none}
 #cam{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#000;border-radius:12px}
 #scanMsg{color:#e8b27a;font-size:14px;margin:6px 0;min-height:1em}
+#ringBar{background:#4a2a14;border:1px solid #e59a55;border-radius:12px;padding:12px;margin-bottom:12px;text-align:center}#ringBar[hidden],#alarmBox[hidden]{display:none}#ringBar .row{margin:10px 0 0}
+h2{font-size:17px;margin:22px 0 8px;border-top:1px solid #3a2f27;padding-top:14px}
+#days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:10px}#days button{padding:10px 0;font-size:15px}
+.al{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #2b231e}.al b{font-size:22px;font-weight:400}.al span{flex:1;color:#a8988a;font-size:13px}.al button{padding:8px 14px;font-size:15px}
+input[type=time],select{font:inherit;font-size:18px;padding:10px;border-radius:10px;border:1px solid #6b5443;background:#0f0c0a;color:#eee3d6;color-scheme:dark}
+#atime{width:100%;box-sizing:border-box;margin-bottom:10px}
 #devices{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#devices:empty{display:none}#devices button{flex:1;min-width:90px;padding:12px 8px}
 #devices button.add{flex:0 0 auto;min-width:0;border-style:dashed}
 input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;border-radius:10px;border:1px solid #6b5443;background:#0f0c0a;color:#eee3d6}
@@ -46,19 +52,38 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;bo
  <div class="row"><button id="pairBtn">連線</button><button id="cancelBtn">取消</button></div>
 </section>
 <section id="panel" hidden>
+ <div id="ringBar" hidden>鬧鐘響鈴中<div class="row"><button id="stopBtn">停止</button><button id="snoozeBtn">10 分鐘後再響</button></div></div>
  <div id="view"><iframe id="frame" title="同步預覽" src="index.html?preview=1"></iframe><div id="cover">等待畫面回應…</div></div>
  <div class="note">同步預覽：依照對方目前的狀態重畫，雲和海浪的位置不會完全相同。</div>
- <div class="row"><button data-curtain="1">拉上窗簾</button><button data-curtain="0">拉開窗簾</button></div>
+ <label for="bright">畫面亮度 <span id="brightText"></span></label>
+ <input type="range" id="bright" min="10" max="100" step="5">
+ <div class="row" style="margin-top:12px"><button data-curtain="1">拉上窗簾</button><button data-curtain="0">拉開窗簾</button></div>
  <label for="vol">背景音樂音量 <span id="volText"></span></label>
  <input type="range" id="vol" min="0" max="100" step="5">
  <div class="row" style="margin-top:12px"><button id="muteBtn">靜音</button><button id="nextBtn">下一首</button></div>
  <div class="row"><button id="showBtn">播放煙火</button><button id="forgetBtn">移除這台</button></div>
+ <h2>鬧鐘</h2>
+ <p class="note" id="oldNote" hidden>這台還沒更新到新版，等它更新後才能設定鬧鐘和亮度。</p>
+ <div id="alarmBox">
+  <input type="time" id="atime" value="07:00">
+  <div class="note">重複（都不選就是只響一次）</div><div id="days"></div>
+  <div class="row"><button id="addBtn">加入鬧鐘</button><button id="cancelEdit" hidden>取消修改</button></div>
+  <div id="list"></div>
+  <label for="tune">鈴聲（所有鬧鐘共用）</label>
+  <div class="row"><select id="tune"></select><button id="previewBtn">在那台試聽</button></div>
+  <label for="alarmVol">鬧鐘音量 <span id="alarmVolText"></span></label>
+  <input type="range" id="alarmVol" min="10" max="100" step="5">
+  <div class="row" style="margin-top:12px"><button id="repeatBtn"></button></div>
+  <div class="note">重複響鈴：響 5 分鐘、休息 60 秒，直到按停止。</div>
+ </div>
 </section>
 </main>
 <script src="link.js"></script>
+<script src="alarms.js?v=3"></script>
 <script>
 const $=id=>document.getElementById(id);
-let code='',link=null,state=null,heard=0,online=false,volHold=0,volTimer,gen=0;
+let code='',link=null,state=null,heard=0,online=false,volHold=0,volTimer,gen=0,briHold=0,briTimer,listKey='',alHold=0,alTimer,editing=null;
+const pick=new Set(),DAY='日一二三四五六';
 // 配對過的裝置都記在手機上：[{code,type}]，type 是 'tv' 或 'pc'（第一次收到回應才知道）
 let devices=[];
 try{devices=(JSON.parse(localStorage.getItem('remoteDevices'))||[]).filter(d=>d&&WWLink.valid(d.code));
@@ -79,7 +104,7 @@ function tabs(){
 }
 // 關掉目前的連線；還沒送出的音量也取消，避免送到別台
 function drop(){gen++;clearTimeout(volTimer);volHold=0;if(link)link.close();link=null;state=null;heard=0;online=false;
- document.querySelectorAll('#panel button').forEach(b=>b.className='');}
+ document.querySelectorAll('#panel button').forEach(b=>b.className='');pick.clear();listKey='';$('list').textContent='';$('frame').style.filter='';briHold=0;clearTimeout(briTimer);alHold=0;clearTimeout(alTimer);editForm(null);}
 function adding(){drop();$('pair').hidden=false;$('panel').hidden=true;$('cancelBtn').hidden=!devices.length;$('code').value='';$('scanMsg').textContent='';$('link').textContent='新增裝置';$('link').className='';tabs();}
 function choose(c){stopScan();drop();code=c;save();start();}
 function fit(){$('frame').style.transform='scale('+($('view').clientWidth/1280)+')';}
@@ -91,7 +116,8 @@ function render(){
  const alive=online&&state&&Date.now()-heard<45e3,who=state&&state.device==='tv'?'電視版':'電腦版';
  $('link').textContent=!online?'連線到中繼站中…':alive?'已連上'+who:'找不到畫面（請確認電視或電腦開著，而且遙控已開啟）';
  $('link').className=alive?'ok':'';
- document.querySelectorAll('#panel button:not(#forgetBtn),#vol').forEach(e=>e.disabled=!alive);
+ document.querySelectorAll('#panel button:not(#forgetBtn),#panel input,#panel select').forEach(e=>e.disabled=!alive);
+ $('ringBar').hidden=!(alive&&state.ringing);
  const cover=!alive?'等待畫面回應…':!state.started?'電腦版還沒按「開始」：音樂和煙火要先在電腦上按一次':state.ringing?'鬧鐘響鈴中':state.showing?'煙火播放中':'';
  $('cover').hidden=!cover;$('cover').textContent=cover;
  if(!state)return;
@@ -101,6 +127,31 @@ function render(){
  $('muteBtn').textContent=state.muted?'取消靜音':'靜音';$('muteBtn').className=state.muted?'on':'';
  $('showBtn').textContent=state.showing?'停止煙火':'播放煙火';$('showBtn').className=state.showing?'on':'';
  if(!state.started)$('showBtn').disabled=true;
+ // 舊版畫面不會回報鬧鐘和亮度
+ const newer=Array.isArray(state.alarms);
+ $('oldNote').hidden=newer;$('alarmBox').hidden=!newer;$('bright').disabled=!alive||!newer;
+ if(!newer){$('brightText').textContent='';return;}
+ if(Date.now()-briHold>1500)$('bright').value=state.bright;
+ $('brightText').textContent=$('bright').value+'%';$('frame').style.filter='brightness('+$('bright').value/100+')';
+ $('tune').value=state.tune;
+ if(Date.now()-alHold>1500)$('alarmVol').value=Math.round((state.alarmVol||1)*100);
+ $('alarmVolText').textContent=$('alarmVol').value+'%';
+ $('previewBtn').textContent=state.previewing?'停止試聽':'在那台試聽';$('previewBtn').className=state.previewing?'on':'';
+ // 正在改的鬧鐘如果在那台被改掉或刪掉，就取消修改
+ if(editing&&(state.alarms[editing.i]||{}).time!==editing.time)editForm(null);
+ $('repeatBtn').textContent=state.repeat?'重複響鈴：開':'重複響鈴：關';$('repeatBtn').className=state.repeat?'on':'';
+ drawList(alive);
+}
+// 清單有變才重畫，避免手指正要按的按鈕被換掉
+function drawList(alive){
+ const key=JSON.stringify([state.alarms,alive]);if(key===listKey)return;listKey=key;
+ const el=$('list');el.textContent=state.alarms.length?'':'目前沒有鬧鐘';
+ state.alarms.forEach((a,i)=>{const r=document.createElement('div');r.className='al';
+  const t=document.createElement('b');t.textContent=a.time;const s=document.createElement('span');s.textContent=a.days.length?'每週'+a.days.map(d=>DAY[d]).join('、'):'只響一次';
+  const on=document.createElement('button');on.textContent=a.on?'開':'關';on.className=a.on?'on':'';on.onclick=()=>send({do:'alarmToggle',i,time:a.time,on:!a.on});
+  const del=document.createElement('button');del.textContent='刪除';del.onclick=()=>{if(confirm('刪除 '+a.time+' 的鬧鐘？'))send({do:'alarmDel',i,time:a.time});};
+  const ed=document.createElement('button');ed.textContent='編輯';ed.onclick=()=>editForm({i,time:a.time,days:a.days});
+  ed.disabled=on.disabled=del.disabled=!alive;r.append(t,s,ed,on,del);el.appendChild(r);});
 }
 const send=m=>link&&link.send(m);
 async function start(){
@@ -118,6 +169,20 @@ setInterval(render,3000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)send({do:'hello'});});
 document.querySelectorAll('[data-curtain]').forEach(b=>b.onclick=()=>send({do:'curtain',value:b.dataset.curtain==='1'}));
 $('vol').oninput=()=>{volHold=Date.now();$('volText').textContent=$('vol').value+'%';clearTimeout(volTimer);volTimer=setTimeout(()=>send({do:'volume',value:$('vol').value/100}),150);};
+$('bright').oninput=()=>{briHold=Date.now();$('brightText').textContent=$('bright').value+'%';$('frame').style.filter='brightness('+$('bright').value/100+')';clearTimeout(briTimer);briTimer=setTimeout(()=>send({do:'bright',value:+$('bright').value}),150);};
+[1,2,3,4,5,6,0].forEach(d=>{const b=document.createElement('button');b.textContent=DAY[d];b.onclick=()=>{pick.has(d)?pick.delete(d):pick.add(d);b.className=pick.has(d)?'on':'';};$('days').appendChild(b);});
+WWAlarm.list.forEach(([id,n])=>$('tune').add(new Option(n,id)));
+$('addBtn').onclick=()=>{const v=$('atime').value.slice(0,5);if(!v)return;if(editing){send({do:'alarmSet',i:editing.i,time:editing.time,newTime:v,days:[...pick].sort()});editForm(null);}else send({do:'alarmAdd',time:v,days:[...pick].sort()});};
+$('tune').onchange=()=>send({do:'tune',value:$('tune').value});
+$('previewBtn').onclick=()=>send({do:state.previewing?'previewStop':'preview'});
+$('repeatBtn').onclick=()=>send({do:'repeat',value:!state.repeat});
+$('stopBtn').onclick=()=>send({do:'stop'});
+$('snoozeBtn').onclick=()=>send({do:'snooze'});
+function editForm(e){editing=e;if(e)$('atime').value=e.time;pick.clear();if(e)e.days.forEach(d=>pick.add(d));
+ [...$('days').children].forEach((b,i)=>b.className=pick.has([1,2,3,4,5,6,0][i])?'on':'');
+ $('addBtn').textContent=e?'儲存修改':'加入鬧鐘';$('cancelEdit').hidden=!e;if(e)$('atime').scrollIntoView({block:'center'});}
+$('cancelEdit').onclick=()=>editForm(null);
+$('alarmVol').oninput=()=>{alHold=Date.now();$('alarmVolText').textContent=$('alarmVol').value+'%';clearTimeout(alTimer);alTimer=setTimeout(()=>send({do:'alarmVol',value:$('alarmVol').value/100}),150);};
 $('muteBtn').onclick=()=>send({do:'mute',value:!state.muted});
 $('nextBtn').onclick=()=>send({do:'next'});
 $('showBtn').onclick=()=>send({do:'show',value:!state.showing});

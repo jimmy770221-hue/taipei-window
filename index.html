@@ -56,8 +56,9 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 <div>新增鬧鐘</div><p style="margin:8px 0"><input type="time" id="atime" value="07:00"></p>
 <div>重複（都不選就是只響一次）</div><div id="days"></div>
 <p style="margin:8px 0">鈴聲 <select id="tune"></select></p>
+<p style="margin:8px 0"><label>鬧鐘音量 <input type="range" id="alarmVol" min="10" max="100" step="5" style="vertical-align:middle"> <output id="alarmVolText"></output></label></p>
 <p style="margin:8px 0"><label><input type="checkbox" id="repeatBox"> 重複響鈴（響 5 分鐘、休息 60 秒，直到按停止）</label></p>
-<button class="pri" id="addBtn">加入</button> <button id="testBtn">試聽鈴聲</button>
+<button class="pri" id="addBtn">加入</button> <button id="testBtn">試聽鈴聲</button> <button id="cancelEdit" hidden>取消修改</button>
 <div id="list" style="margin-top:12px"></div>
 <p style="color:#a8988a;font-size:13px">要響鈴，這個網頁要開著，電腦不能睡眠或關機。</p>
 <button id="closeBtn">關閉</button></div></div>
@@ -78,7 +79,7 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 </div>
 <div class="mask" id="ring" hidden><div class="box"><div id="ringTime"></div><p id="ringText">鬧鐘響了</p><button class="pri" id="stopBtn">停止</button> <button id="snoozeBtn">10 分鐘後再響</button></div></div>
 <script src="link.js"></script>
-<script src="alarms.js"></script>
+<script src="alarms.js?v=3"></script>
 <script>
 const W={clear:['晴',0],hot:['高溫',0],partly:['多雲',0],cloud:['陰',1],fog:['霧',1],drizzle:['雨',1],rain:['雨',1],pour:['大雨',1],torrent:['豪雨',1],torrent2:['大豪雨',1],torrent3:['超大豪雨',1],thunder:['雷雨',1],hail:['冰雹',1],typhoon:['颱風級強風',1]};
 let wx='clear',minute=720,data=null,el=0,last=performance.now();
@@ -486,14 +487,20 @@ async function awake(){try{lock=await navigator.wakeLock.request('screen');}catc
 let ringTimer=null;
 let alarms=[],snoozeAt=0;
 try{alarms=JSON.parse(localStorage.getItem('alarms'))||[];snoozeAt=+localStorage.getItem('snooze')||0;}catch(e){}
-function store(){try{localStorage.setItem('alarms',JSON.stringify(alarms));localStorage.setItem('snooze',snoozeAt);}catch(e){}}
+function store(){try{localStorage.setItem('alarms',JSON.stringify(alarms));localStorage.setItem('snooze',snoozeAt);}catch(e){}setTimeout(()=>report(),0);}
 const DAY='日一二三四五六',pick=new Set();
+let editing=null;
+// 編輯：把那個鬧鐘的時間和星期帶回上面，按「儲存修改」
+function editForm(a){editing=a;if(a)$('atime').value=a.time;pick.clear();if(a)a.days.forEach(d=>pick.add(d));
+ [...$('days').children].forEach((b,i)=>b.className=pick.has([1,2,3,4,5,6,0][i])?'pri':'');
+ $('addBtn').textContent=a?'儲存修改':'加入';$('cancelEdit').hidden=!a;if(a)$('atime').focus();}
 [1,2,3,4,5,6,0].forEach(d=>{const b=document.createElement('button');b.textContent=DAY[d];b.onclick=()=>{pick.has(d)?pick.delete(d):pick.add(d);b.className=pick.has(d)?'pri':'';};$('days').appendChild(b);});
 function draw(){const el=$('list');el.textContent='';alarms.forEach((a,i)=>{const r=document.createElement('div');r.className='al';
  const t=document.createElement('b');t.textContent=a.time;const s=document.createElement('span');s.textContent=a.days.length?'每週'+a.days.map(d=>DAY[d]).join('、'):'只響一次';
  const on=document.createElement('button');on.textContent=a.on?'開':'關';on.className=a.on?'pri':'';on.onclick=()=>{a.on=!a.on;a.done='';store();draw();};
- const del=document.createElement('button');del.textContent='刪除';del.onclick=()=>{alarms.splice(i,1);store();draw();};
- r.append(t,s,on,del);el.appendChild(r);});
+ const ed=document.createElement('button');ed.textContent='編輯';ed.onclick=()=>editForm(a);
+ const del=document.createElement('button');del.textContent='刪除';del.onclick=()=>{alarms.splice(i,1);if(editing===a)editForm(null);store();draw();};
+ r.append(t,s,ed,on,del);el.appendChild(r);});
  $('alarmBtn').textContent=alarms.some(a=>a.on)?'鬧鐘（'+alarms.filter(a=>a.on).length+'）':'鬧鐘';}
 function ring(){if(ringTimer)return;endShow();bgm.pause();$('ring').hidden=false;$('panel').hidden=true;
  ringTimer=true;WWAlarm.start(tune,repeat,(on,left)=>{$('ringTime').textContent=clockText();$('ringText').textContent=on?'鬧鐘響了':'休息中，'+left+' 秒後再響';},stop);}
@@ -504,16 +511,24 @@ function check(){const d=new Date(Date.now()+8*3600e3),m=d.getUTCHours()*60+d.ge
  alarms.forEach(a=>{if(!a.on)return;const [h,mm]=a.time.split(':'),diff=m-(+h*60+ +mm);
   if(diff>=0&&diff<=1&&a.done!==key&&(!a.days.length||a.days.includes(wd))){a.done=key;if(!a.days.length)a.on=false;store();draw();ring();}});}
 $('addBtn').onclick=()=>{const v=$('atime').value;if(!v)return;const [h,mm]=v.split(':'),d=new Date(Date.now()+8*3600e3),passed=d.getUTCHours()*60+d.getUTCMinutes()>=+h*60+ +mm;
- alarms.push({time:v,days:[...pick].sort(),on:true,done:passed?d.toISOString().slice(0,10):''});store();draw();};
+ if(editing&&alarms.includes(editing)){Object.assign(editing,{time:v,days:[...pick].sort(),on:true,done:WWAlarm.passed(v)});editForm(null);}
+ else alarms.push({time:v,days:[...pick].sort(),on:true,done:passed?d.toISOString().slice(0,10):''});store();draw();};
+$('cancelEdit').onclick=()=>editForm(null);
 let tune='bell';try{tune=localStorage.getItem('alarmSound')||tune;}catch(e){}
 WWAlarm.list.forEach(([id,n])=>$('tune').add(new Option(n,id)));$('tune').value=tune;
 $('tune').onchange=e=>{tune=e.target.value;try{localStorage.setItem('alarmSound',tune);}catch(x){}WWAlarm.preview(tune);};
-$('testBtn').onclick=()=>WWAlarm.preview(tune);
+$('testBtn').onclick=()=>WWAlarm.previewing()?WWAlarm.stopPreview():WWAlarm.preview(tune);
+WWAlarm.onpreview=v=>{$('testBtn').textContent=v?'停止試聽':'試聽鈴聲';report();};
+let alarmVol=1;try{alarmVol=+localStorage.getItem('alarmVolume')||1;}catch(e){}
+function setAlarmVol(v){alarmVol=WWAlarm.setVolume(v);$('alarmVol').value=Math.round(alarmVol*100);$('alarmVolText').textContent=$('alarmVol').value+'%';}
+setAlarmVol(alarmVol);
+function saveAlarmVol(v){setAlarmVol(v);try{localStorage.setItem('alarmVolume',alarmVol);}catch(e){}}
+$('alarmVol').oninput=e=>{saveAlarmVol(e.target.value/100);report();};
 let repeat=true;try{repeat=localStorage.getItem('alarmRepeat')!=='0';}catch(e){}
 $('repeatBox').checked=repeat;
 $('repeatBox').onchange=e=>{repeat=e.target.checked;try{localStorage.setItem('alarmRepeat',repeat?'1':'0');}catch(x){}};
 $('alarmBtn').onclick=()=>{$('panel').hidden=false;};
-$('closeBtn').onclick=()=>{WWAlarm.stop();$('panel').hidden=true;};
+$('closeBtn').onclick=()=>{WWAlarm.stopPreview();editForm(null);$('panel').hidden=true;};
 $('stopBtn').onclick=stop;
 $('snoozeBtn').onclick=()=>{snoozeAt=Date.now()+600e3;store();stop();};
 function full(){const d=document;if(d.fullscreenElement)d.exitFullscreen();else{const p=d.documentElement.requestFullscreen();if(p)p.catch(()=>{});}}
@@ -540,17 +555,26 @@ try{const v=parseFloat(localStorage.getItem('volume'));if(v>=0&&v<=1)bgm.volume=
 function showVolume(){const p=bgm.muted?0:Math.round(bgm.volume*100);$('volRange').value=p;$('volText').textContent=p+'%';}
 $('volRange').oninput=e=>{const v=e.target.value/100;bgm.volume=v;bgm.muted=false;try{localStorage.setItem('volume',v);}catch(x){}showVolume();report();wake();};
 bgm.addEventListener('volumechange',showVolume);showVolume();
-function setBright(v){v=Math.min(100,Math.max(10,v));$('brightRange').value=v;$('brightText').textContent=v+'%';$('dim').style.opacity=(100-v)/100;}
+function setBright(v){v=Math.min(100,Math.max(10,v));bright=v;$('brightRange').value=v;$('brightText').textContent=v+'%';$('dim').style.opacity=(100-v)/100;}
 let bright=100;try{const v=+localStorage.getItem('brightness');if(v>=10&&v<=100&&!PREVIEW)bright=v;}catch(e){}
 setBright(bright);
-$('brightRange').oninput=e=>{setBright(+e.target.value);try{localStorage.setItem('brightness',e.target.value);}catch(x){}wake();};
-const remoteState=()=>({curtain,volume:bgm.volume,muted:bgm.muted,started:$('start').hidden,showing,ringing:!!ringTimer});
+$('brightRange').oninput=e=>{setBright(+e.target.value);try{localStorage.setItem('brightness',e.target.value);}catch(x){}report();wake();};
+const remoteState=()=>({alarmVol,previewing:WWAlarm.previewing(),bright,tune,repeat,alarms:alarms.map(a=>({time:a.time,days:a.days,on:a.on})),curtain,volume:bgm.volume,muted:bgm.muted,started:$('start').hidden,showing,ringing:!!ringTimer});
 const report=()=>{if(remote)remote.send({state:remoteState()});};
 function command(m){
  if(!m)return;
  if(m.do==='curtain')setCurtain(!!m.value);
  else if(m.do==='volume'){const v=Math.min(1,Math.max(0,+m.value));if(v>=0){bgm.volume=v;if(v>0)bgm.muted=false;try{localStorage.setItem('volume',v);}catch(e){}}}
  else if(m.do==='mute')bgm.muted=!!m.value;
+ else if(m.do==='bright'){const v=+m.value;if(v>=10&&v<=100){setBright(v);try{localStorage.setItem('brightness',v);}catch(e){}}}
+ else if(m.do==='alarmVol'){saveAlarmVol(m.value);}
+ else if(m.do==='previewStop')WWAlarm.stopPreview();
+ else if(WWAlarm.edit(m,alarms)){if(m.do!=='alarmToggle')editForm(null);store();draw();}
+ else if(m.do==='tune'){if(WWAlarm.list.some(x=>x[0]===m.value)){tune=m.value;$('tune').value=tune;try{localStorage.setItem('alarmSound',tune);}catch(e){}}}
+ else if(m.do==='repeat'){repeat=!!m.value;$('repeatBox').checked=repeat;try{localStorage.setItem('alarmRepeat',repeat?'1':'0');}catch(e){}}
+ else if(m.do==='preview'){if(!ringTimer)WWAlarm.preview(tune);}
+ else if(m.do==='stop'){if(ringTimer)stop();}
+ else if(m.do==='snooze'){if(ringTimer){snoozeAt=Date.now()+600e3;store();stop();}}
  else if(m.do==='next'){if($('start').hidden&&!showing&&!ringTimer)nextSong();}
  else if(m.do==='show'){if(!m.value)endShow();else if(canShow()&&!showing){manual=true;startShow(0);}}
  setTimeout(report,100);
