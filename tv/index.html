@@ -32,7 +32,7 @@ background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0
 <p id="pairCodeText" style="margin:10px 0 2px;letter-spacing:1px"></p><p id="pairState" style="margin:0 0 8px;color:#a8988a"></p>
 <p style="margin:0;color:#a8988a;font-size:15px">掃描後就配對完成　・　按「返回」回功能表</p></div>
 <script src="../link.js"></script>
-<script src="../alarms.js?v=3"></script>
+<script src="../alarms.js?v=4"></script>
 <script>
 const W={clear:['晴',0],hot:['高溫',0],partly:['多雲',0],cloud:['陰',1],fog:['霧',1],drizzle:['雨',1],rain:['雨',1],pour:['大雨',1],torrent:['豪雨',1],torrent2:['大豪雨',1],torrent3:['超大豪雨',1],thunder:['雷雨',1],hail:['冰雹',1],typhoon:['颱風級強風',1]};
 let wx='clear',minute=720,data=null,el=0,last=performance.now();
@@ -70,6 +70,7 @@ function withCwa(d,w){const o=w&&w.ok&&w.obs;
 function moonName(){if(!window.Astronomy)return '';const day=864e5,t=Math.floor((Date.now()+8*3600e3)/day)*day-8*3600e3,
  q=ms=>Math.floor(Astronomy.MoonPhase(new Date(ms))/90),a=q(t),b=q(t+day);
  return a!==b?['新月','上弦月','滿月','下弦月'][b]:['眉月','盈凸月','虧凸月','殘月'][a];}
+// TV-Web / 電腦版 2.5.0 · 鬧鐘新增鈴聲「起床（我的錄音）」alarm/wake.mp3
 function wxName(){const t=data.wxText,n=W[wx][0];
  if(!t||['pour','torrent','torrent2','torrent3','hail','typhoon'].includes(wx))return n;
  return ['drizzle','rain','thunder'].includes(wx)&&!/雨/.test(t)?n:t;}
