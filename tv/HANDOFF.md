@@ -4,6 +4,14 @@
 
 每次更新請在同一筆提交中更新 tv/index.html 的 TV-Web 版本標記，並在本檔最上方補上版本、改動、介面影響、測試與回復方式。APK 版本獨立管理。
 
+## TV-Web 1.5.0 · 2026-12-28 · 電視版同步電腦版 1.4.0～1.5.3 效果
+
+- 使用者要求兩版先同步。把電腦版的港灣大橋車流、遠帆（`createHarbourMotion`）與新版岸線浪花（`bayWater`）原樣搬到 `tv/index.html`。電腦版未改。
+- 手機遙控仍只有電腦版（未同步，待使用者決定）。鬧鐘、全螢幕、開始鈕為電腦版專有。
+- 停用方式同電腦版：`?details=0`、`?surf=legacy`。
+- 測試：桌面 Chrome（軟體 WebGL）10:30 與 20:30 截圖，無腳本錯誤。小米電視實機流暢度尚未確認。
+- 回復：revert 本提交。
+
 ## TV-Web 1.4.0 / 電腦版 1.6.0 · 2026-12-28 · 天氣改用中央氣象署（內湖）
 
 - 中繼站：Cloudflare Worker `https://taipei-weather.jimmy770221.workers.dev/`，原始碼在 `worker/weather-worker.js`。授權碼只存在 Cloudflare 的密鑰 `CWA_KEY`，**不可寫進儲存庫或網頁**。改中繼程式後要在 Cloudflare 後台貼上並部署（推到 GitHub 不會自動更新）。

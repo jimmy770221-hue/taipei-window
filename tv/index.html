@@ -237,6 +237,103 @@ function createCityLights(){
 let cityLights=null;
 try{cityLights=createCityLights();}catch(e){}
 
+// TV-Web 1.5.0（同步電腦版 1.4.0～1.5.3）· Bridge traffic, a distant sailboat, and breaking surf.
+const sceneDetailsEnabled=new URLSearchParams(location.search).get('details')!=='0';
+const surfVersion=new URLSearchParams(location.search).get('surf');
+const shoreDetailLevel=sceneDetailsEnabled?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:surfVersion==='1.5.2'?3:4):0;
+function createHarbourMotion(){
+ if(!sceneDetailsEnabled)return;
+ const canvas=document.createElement('canvas');
+ canvas.id='harbourMotion';canvas.width=1280;canvas.height=720;canvas.className='l';
+ canvas.style.pointerEvents='none';canvas.style.visibility='hidden';
+ const ctx=canvas.getContext('2d');
+ if(!ctx)return;
+ ctx.setTransform(1.6,0,0,1.6,0,0);
+ const above=cityLights?.canvas||activeAtmosphere?.canvas||$('tint');
+ above.parentNode.insertBefore(canvas,above);
+ const cars=[
+  {offset:.04,speed:.076,lane:0,color:'#aeb3bc'},
+  {offset:.29,speed:.061,lane:0,color:'#eee5d3'},
+  {offset:.63,speed:.072,lane:0,color:'#b9aaaa'},
+  {offset:.18,speed:.068,lane:1,color:'#a1a7b0'},
+  {offset:.72,speed:.080,lane:1,color:'#dedbd3'}
+ ];
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ const fade=(p,rim)=>clamp(Math.min(p,1-p)/rim);
+ function drawCars(seconds,night){
+  for(const {offset,speed,lane,color} of cars){
+   const progress=(seconds*speed+offset)%1;
+   const p=lane===0?progress:1-progress;
+   const x=50+159*p,y=201.8-1.4*p+lane*.95;
+   const alpha=fade(p,.07);
+   ctx.globalAlpha=alpha*(1-night)*.72;
+   ctx.fillStyle=color;ctx.fillRect(x-1.2,y-.37,2.4,.74);
+   ctx.globalAlpha=alpha*night*.82;
+   ctx.fillStyle=lane===0?'#fff0cf':'#ee8c74';
+   ctx.fillRect(x-.68,y-.30,1.36,.60);
+  }
+ }
+ function drawSailboat(seconds,night){
+  if(night>=.85||!['clear','partly','hot','cloud'].includes(wx))return;
+  const p=((seconds+31)%248)/175;
+  if(p>=1)return;
+  const x=320+193*p;
+  const y=258+12*p+2*Math.sin(Math.PI*p)+.12*Math.sin(seconds*1.7);
+  const size=.73+.17*p;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(size,size);
+  const alpha=fade(p,.09)*(1-night/.85)*(wx==='cloud'?.72:1);
+  const wake=ctx.createLinearGradient(-15,0,0,0);
+  wake.addColorStop(0,'rgba(171,203,212,0)');
+  wake.addColorStop(.74,'rgba(180,214,224,.27)');
+  wake.addColorStop(1,'rgba(188,222,229,.52)');
+  ctx.globalAlpha=alpha;
+  ctx.strokeStyle=wake;ctx.lineWidth=.44;
+  ctx.beginPath();
+  ctx.moveTo(-15,2.15);ctx.quadraticCurveTo(-5,1.35,-1.3,.42);
+  ctx.stroke();
+  const sail=ctx.createLinearGradient(-2.4,-1,.8,-6);
+  sail.addColorStop(0,'#a2b0af');
+  sail.addColorStop(.62,'#dee0d4');
+  sail.addColorStop(1,'#e5e2d2');
+  ctx.globalAlpha=alpha*.84;
+  ctx.fillStyle=sail;
+  ctx.beginPath();
+  ctx.moveTo(.63,-6.8);ctx.quadraticCurveTo(-.05,-4,-2.1,-.78);
+  ctx.quadraticCurveTo(-.9,-.99,.68,-.77);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#b1bfc0';
+  ctx.beginPath();ctx.moveTo(.98,-4.3);ctx.lineTo(2.42,-.78);
+  ctx.lineTo(1.02,-.72);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#4f717b';
+  ctx.beginPath();ctx.moveTo(-2.85,-.33);ctx.lineTo(3.2,-.42);
+  ctx.quadraticCurveTo(1.95,.57,-1.76,.52);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#c3c6b9';ctx.fillRect(-2.15,-.43,4.55,.31);
+  ctx.restore();
+ }
+ let last=0,elapsed=0;
+ function draw(now){
+  try{
+   const paused=document.hidden||curtain||showing||$('off').style.opacity==='1';
+   canvas.style.visibility=paused?'hidden':'visible';
+   ctx.clearRect(46,196,168,11);
+   ctx.clearRect(263,252,294,43);
+   if(paused){last=0;}
+   else{
+    if(last)elapsed+=Math.min(.12,(now-last)/1000);
+    last=now;
+    const night=Number(getComputedStyle($('night')).opacity);
+    drawCars(elapsed,night);
+    drawSailboat(elapsed,night);
+    ctx.globalAlpha=1;
+   }
+   setTimeout(()=>requestAnimationFrame(draw),paused?450:67);
+  }catch(e){canvas.remove();}
+ }
+ requestAnimationFrame(draw);
+}
+try{createHarbourMotion();}catch(e){}
+
 let cur='',boltAt=0;
 function effects(late){
  if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
@@ -386,6 +483,8 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
  uniform sampler2D baseD,baseN,coast,grain;
  uniform float time,dusk,bright,wet;
  uniform vec4 cityBands;
+ uniform sampler2D beachMap;
+ uniform float shoreDetail;
  float n(vec2 p){return texture2D(grain,p/128.).r;}
  vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
  void main(){
@@ -395,7 +494,14 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
   vec3 lim=texture2D(coast,vec2(uv.x,.5)).rgb*400.+320.;
   float d=(lim.y-y)*(.88-.42*smoothstep(944.,1108.,x));
   float mask=smoothstep(0.,7.,min(y-lim.x,lim.z-y))*smoothstep(-2.,8.,d);
-  if(mask<=.001){gl_FragColor=vec4(0.);return;}
+  // Only the beach section can receive the wash. Keep it away from the headland and road.
+  float beach=smoothstep(675.,760.,x)*(1.-smoothstep(1082.,1107.,x))*smoothstep(415.,469.,y);
+  bool surfZone=shoreDetail>1.5&&shoreDetail<3.5&&beach>.001&&d>-23.&&d<56.;
+  vec4 shore=vec4(0.);
+  if(shoreDetail>3.5)shore=texture2D(beachMap,uv);
+  float sd=shore.r*68.-34.;
+  bool layeredBeach=shoreDetail>3.5&&shore.a>.97&&abs(sd)<22.;
+  if(mask<=.001&&!surfZone&&!layeredBeach){gl_FragColor=vec4(0.);return;}
   float s=clamp((y-341.)/344.,0.,1.);
   vec2 q=vec2((x-620.)/(7.+13.*s),log(1.+5.*s)*134.);
   float a=n(q*vec2(1.2,1.65)+vec2(.56,-1.07)*t);
@@ -417,11 +523,108 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
    float edge=d+(n(p*.064+t*.18)-.5)*6.+sin(phase)*4.8*k;
    float line=1.-smoothstep(0.,6.*k,abs(edge-8.*k));
    float foam=line*(.53+.34*cos(phase))*smoothstep(.13,.78,n(p*vec2(.32,.54)+vec2(.3,1.)*t))*smoothstep(400.,465.,y);
+   if(shoreDetail>.5&&shoreDetail<1.5){
+    // Neighboring sections break at different times, and the first line retreats.
+    float segment=n(vec2(x*.38,t*.72));
+    float cycle=.5+.5*sin(phase*.8+2.9*segment);
+    float runup=2.4+7.3*cycle;
+    float face=d-runup*k+(n(p*.26-t*.55)-.5)*3.3*k;
+    float crest=(1.-smoothstep(.7*k,3.9*k,abs(face)))*(.32+.57*cycle);
+    float returnWash=(1.-smoothstep(1.,12.*k,abs(face-7.*k)))*(.22+.13*(1.-cycle));
+    float fragments=smoothstep(.13,.86,n(p*vec2(.48,.83)+vec2(t*.41,t*.95)));
+    foam=(crest+returnWash)*fragments*smoothstep(406.,480.,y)*mix(.38,1.,segment);
+   }
+   if(shoreDetail>1.5)foam=0.;
    dayCol=mix(dayCol,vec3(.96,.99,1.),foam);
    nightCol+=vec3(.42,.43,.48)*foam;
   }
   vec3 color=mix(tone(dayCol,1.-.4*wet)*bright,tone(nightCol,1.-.3*wet)*(1.-.18*wet),dusk);
-  gl_FragColor=vec4(color,mask*.81);
+  float alpha=mask*.81;
+  if(surfZone&&shoreDetail<2.5){
+   float perspective=mix(.53,1.,smoothstep(444.,680.,y));
+   float localPhase=.08*n(vec2(x*.50,13.))+.06*sin(x*.030);
+   float tide=fract(t*.143+x*.0018+localPhase);
+   float roughness=(n(vec2(x*.96,t*1.1))-.5)*4.;
+   float advance=smoothstep(.04,.54,tide);
+   float retreat=smoothstep(.60,.98,tide);
+   float crestPosition=(mix(40.,-10.,advance)+24.*retreat+roughness)*perspective;
+   float offset=d-crestPosition;
+   float active=smoothstep(.05,.23,tide)*(1.-smoothstep(.78,.99,tide));
+   float ribbons=smoothstep(.16,.80,n(p*vec2(.64,1.12)+vec2(t*.62,-t*.63)));
+   float crest=1.-smoothstep(.75,3.6,abs(offset)/perspective);
+   float wash=smoothstep(-.5,3.,offset)*(1.-smoothstep(3.,16.,offset/perspective));
+   float foam=clamp((crest*.93+wash*.46)*active*beach*(.53+.47*ribbons),0.,.89);
+   float sand=(1.-smoothstep(-.4,2.,d))*smoothstep(-16.,-9.,d);
+   float damp=.22*sand*beach*smoothstep(.32,.61,tide)*(1.-smoothstep(.66,1.,tide));
+   vec3 shoreDay=tone(texture2D(baseD,uv).rgb,1.-.4*wet)*bright;
+   vec3 shoreNight=tone(texture2D(baseN,uv).rgb,1.-.3*wet)*(1.-.18*wet);
+   vec3 substrate=mix(mix(shoreDay,shoreNight,dusk),color,mask);
+   vec3 foamColor=mix(vec3(.94,.99,1.)*bright,vec3(.51,.55,.61)*(1.-.18*wet),dusk);
+   color=mix(substrate*(1.-damp),foamColor,foam);
+   alpha=max(alpha,max(foam*.92,damp*1.65));
+  }
+  if(surfZone&&shoreDetail>2.5){
+   // Move the photographed wash along the beach normal, including its texture.
+   float nearShore=beach*smoothstep(-22.,-11.,d)*(1.-smoothstep(15.,35.,d));
+   float arc=x*.0016+.035*n(vec2(x*.22,23.));
+   float cycle=fract(t*.133+arc);
+   float push=smoothstep(.08,.48,cycle)*(1.-smoothstep(.49,.98,cycle));
+   float depth=smoothstep(438.,686.,y);
+   float waveOffset=(push*mix(9.,23.,depth)-mix(3.,7.,depth))*nearShore;
+   float ahead=texture2D(coast,vec2(uv.x+.008,.5)).g;
+   float behind=texture2D(coast,vec2(uv.x-.008,.5)).g;
+   float slope=clamp((ahead-behind)*400./19.52,-1.8,-.08);
+   vec2 shoreNormal=normalize(vec2(-slope,1.));
+   vec2 surfUV=uv-shoreNormal*waveOffset/vec2(1220.,686.25);
+   vec3 surfDay=tone(texture2D(baseD,surfUV).rgb,1.-.4*wet)*bright;
+   vec3 surfNight=tone(texture2D(baseN,surfUV).rgb,1.-.3*wet)*(1.-.18*wet);
+   float textureBlend=smoothstep(0.,.52,nearShore);
+   color=mix(color,mix(surfDay,surfNight,dusk),textureBlend);
+   alpha=mix(alpha,1.,textureBlend);
+  }
+
+  if(layeredBeach){
+   float a=shore.g;
+   float reach=smoothstep(.01,.13,a);
+   float depth=smoothstep(.10,.94,a);
+   float width=mix(1.05,5.35,depth);
+   float join=reach*smoothstep(-width*1.85,-width*.85,sd)*(1.-smoothstep(width*1.35,width*3.6,sd));
+   if(join>.001){
+    float angle=-3.14159265*shore.b;
+    vec2 normal=vec2(sin(angle),cos(angle));
+    vec2 stepUV=normal/vec2(800.,450.);
+    // Sample clear water and dry sand behind the original, baked foam line.
+    vec2 seaUV=uv+stepUV*max(0.,width*1.75-sd*.69);
+    vec2 sandUV=uv-stepUV*max(0.,sd*.72+width*1.08);
+    vec3 drySand=mix(tone(texture2D(baseD,sandUV).rgb,1.-.4*wet)*bright,
+                     tone(texture2D(baseN,sandUV).rgb,1.-.3*wet)*(1.-.18*wet),dusk);
+    vec3 clearWater=mix(tone(texture2D(baseD,seaUV+shift*.52).rgb,1.-.4*wet)*bright,
+                       tone(texture2D(baseN,seaUV+shift*.52).rgb,1.-.3*wet)*(1.-.18*wet),dusk);
+    // Waves approach, break, spread across wet sand, then drain back.
+    float phase=fract(t*.151-a*1.28+.085*n(vec2(a*142.,11.)));
+    float uprush=smoothstep(.07,.53,phase);
+    float backwash=smoothstep(.59,1.,phase);
+    float front=mix(2.8,-.63,uprush)+1.1*backwash;
+    float local=(sd/width-front)+.15*(n(vec2(a*343.,t*2.))-.5);
+    float runup=mix(0.,front,smoothstep(.34,.59,phase));
+    float cover=smoothstep(runup-.28,runup+.52,sd/width);
+    float damp=smoothstep(-1.55,-.95,sd/width)*(1.-smoothstep(-.4,.7,sd/width));
+    damp*=mix(.10,.30,uprush*(1.-.6*backwash));
+    vec3 sediment=drySand*(1.-damp);
+    float agitation=n(vec2(a*300.,sd*1.21-t*1.9));
+    vec3 waterline=mix(sediment,clearWater*(.94+.12*agitation),cover);
+    float film=smoothstep(.07,.27,phase)*(1.-smoothstep(.63,.99,phase));
+    float crest=(1.-smoothstep(.15,.78,abs(local)))*(.42+.58*agitation);
+    float lace=smoothstep(.1,.42,local)*(1.-smoothstep(.65,2.1,local));
+    lace*=smoothstep(.17,.84,n(vec2(a*435.+t*.73,sd*1.7+t)));
+    float foam=clamp((crest*.85+lace*.51)*film*reach,0.,.88);
+    vec3 white=mix(vec3(.92,.97,.96)*bright,vec3(.49,.52,.55)*(1.-.18*wet),dusk);
+    vec3 blended=mix(waterline,white,foam);
+    color=mix(color,blended,join);
+    alpha=mix(alpha,1.,join);
+   }
+  }
+  gl_FragColor=vec4(color,alpha);
  }`);
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -455,8 +658,50 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
   const noise=new Uint8Array(128*128*4);
   for(let i=0;i<noise.length;i+=4)noise[i]=Math.random()*256;
   texture(3,'grain',128,128,noise);
+  // Distance, alongshore position, and water-facing normal for the complete crescent.
+  function buildBeachMap(){
+   const width=384,height=216,bytes=new Uint8Array(width*height*4);
+   const shore=[[561,227.8],[583,228],[605,229.5],[625,232],[647,235],[668,240],
+     [689,247],[704,255],[713,266],[718,278],[716,291],[709,304],[698,316],
+     [683,328],[666,340],[647,352],[628,363],[609,376],[586,389],[563,401],
+     [541,413],[517,426],[490,438],[465,450],[436,464]];
+   let length=0;
+   const segments=shore.slice(1).map(([x,y],i)=>{
+    const [ax,ay]=shore[i],dx=x-ax,dy=y-ay,size=Math.hypot(dx,dy);
+    const segment={ax,ay,dx,dy,size,start:length};length+=size;return segment;
+   });
+   for(let row=0;row<height;row++){
+    const y=(row+.5)*450/height;
+    for(let col=0;col<width;col++){
+     const x=(col+.5)*800/width,i=4*(row*width+col);
+     bytes[i]=255;
+     if(y<221||x<409||x>761)continue;
+     let best=Infinity,dist=0,arc=0,angle=0;
+     for(const {ax,ay,dx,dy,size,start} of segments){
+      const px=x-ax,py=y-ay;
+      const u=Math.max(0,Math.min(1,(px*dx+py*dy)/(size*size)));
+      const distance=(px-u*dx)**2+(py-u*dy)**2;
+      if(distance>=best)continue;
+      best=distance;dist=Math.sign(py*dx-px*dy)*Math.sqrt(distance);
+      arc=(start+u*size)/length;
+      angle=Math.atan2(-dy,dx);
+     }
+     if(best>34*34)continue;
+     bytes[i]=Math.round((dist+34)*255/68);
+     bytes[i+1]=Math.round(arc*255);
+     bytes[i+2]=Math.round(-angle*255/Math.PI);
+     bytes[i+3]=255;
+    }
+   }
+   return {width,height,bytes};
+  }
+  if(shoreDetailLevel===4){
+   const beach=buildBeachMap();
+   texture(4,'beachMap',beach.width,beach.height,beach.bytes);
+  }
+
   gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
-  $('tint').parentNode.insertBefore(c,cityLights?.canvas||activeAtmosphere?.canvas||$('tint'));
+  $('tint').parentNode.insertBefore(c,$('harbourMotion')||cityLights?.canvas||activeAtmosphere?.canvas||$('tint'));
  }
  const loaded=[];
  function upload(img,i){
@@ -485,6 +730,7 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
    uniform('time',elapsed);uniform('dusk',Number(getComputedStyle(night).opacity));
    const bands=cityLights?.bands;
    gl.uniform4f(gl.getUniformLocation(program,'cityBands'),bands?.[0]||0,bands?.[1]||0,bands?.[2]||0,bands?.[3]||0);
+   uniform('shoreDetail',shoreDetailLevel);
    uniform('bright',parseFloat(day.style.filter.split('(')[1])||1);uniform('wet',W[wx][1]);
    gl.drawArrays(gl.TRIANGLES,0,3);c.style.visibility='visible';
    setTimeout(schedule,delay);
