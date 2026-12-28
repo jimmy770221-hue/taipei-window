@@ -831,7 +831,8 @@ function draw(){const el=$('list');el.textContent='';alarms.forEach((a,i)=>{cons
  const del=document.createElement('button');del.textContent='刪除';del.onclick=()=>{alarms.splice(i,1);if(editing===a)editForm(null);store();draw();};
  r.append(t,s,ed,on,del);el.appendChild(r);});
  $('alarmBtn').textContent=alarms.some(a=>a.on)?'鬧鐘（'+alarms.filter(a=>a.on).length+'）':'鬧鐘';}
-function ring(){if(ringTimer)return;endShow();bgm.pause();$('ring').hidden=false;$('panel').hidden=true;
+// TV-Web / 電腦版 2.6.0 · 鬧鐘響起時亮度調到 100%、窗簾拉開（停止後維持，不自動復原）
+function ring(){if(ringTimer)return;setBright(100);try{localStorage.setItem('brightness',100);}catch(e){}setCurtain(false);endShow();bgm.pause();$('ring').hidden=false;$('panel').hidden=true;
  ringTimer=true;WWAlarm.start(tune,repeat,(on,left)=>{$('ringTime').textContent=clockText();$('ringText').textContent=on?'鬧鐘響了':'休息中，'+left+' 秒後再響';},stop);}
 function stop(){ringTimer=null;$('ring').hidden=true;WWAlarm.stop();play();}
 function clockText(){const m=Math.floor(taipeiMin());return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
