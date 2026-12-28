@@ -64,7 +64,11 @@ function withCwa(d,w){const o=w&&w.ok&&w.obs;
  if(r&&(r.m10>0||r.h1>=1))c.weather_code=/雷/.test(t)?95:r.h1>=2.5?63:61;
  else if(t)c.weather_code=/霧/.test(t)?45:/陰/.test(t)?3:/多雲/.test(t)?2:/晴/.test(t)?0:3;
  else if(c.weather_code===undefined||(r&&c.weather_code>=51))c.weather_code=3;
- return {...d,current:c,cwaRain:r,warnings:w.warnings||[]};}
+ return {...d,current:c,cwaRain:r,wxText:t,warnings:w.warnings||[]};}
+// TV-Web / 電腦版 2.2.0 · 天氣名稱照氣象署預報原文；雨量站測到下雨而預報沒寫雨、或達大雨以上等級時，顯示實際狀況
+function wxName(){const t=data.wxText,n=W[wx][0];
+ if(!t||['pour','torrent','torrent2','torrent3','hail','typhoon'].includes(wx))return n;
+ return ['drizzle','rain','thunder'].includes(wx)&&!/雨/.test(t)?n:t;}
 async function getJson(url){const a=new AbortController(),t=setTimeout(()=>a.abort(),15e3);
  try{const r=await fetch(url,{cache:'no-store',signal:a.signal});if(!r.ok)throw 0;return await r.json();}finally{clearTimeout(t);}}
 async function refresh(){const [m,w]=await Promise.all([API,RELAY].map(u=>getJson(u).catch(()=>null))),d=withCwa(m,w);
@@ -699,7 +703,7 @@ function tick(now){
  hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
   const today=new Date(Date.now()+8*3600e3);document.getElementById('date').textContent=today.getUTCFullYear()+'年'+(today.getUTCMonth()+1)+'月'+today.getUTCDate()+'日';
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-  document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
+  document.getElementById('wx').textContent=data?'內湖・'+wxName():'內湖・天氣連線中';
   document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':'')+(data.warnings&&data.warnings.length?'<br><small>氣象署：'+data.warnings.join('、')+'</small>':''):'';
   h.style.opacity=late?.18:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
