@@ -24,6 +24,9 @@ button.on{background:#b26b32;border-color:#e59a55;color:#fff}
 button:disabled,input:disabled{opacity:.4}
 label{display:block;margin:14px 0 6px}
 input[type=range]{width:100%;accent-color:#e59a55}
+#scanBox{position:relative;margin-bottom:10px}#scanBox[hidden]{display:none}
+#cam{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#000;border-radius:12px}
+#scanMsg{color:#e8b27a;font-size:14px;margin:6px 0;min-height:1em}
 input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;border-radius:10px;border:1px solid #6b5443;background:#0f0c0a;color:#eee3d6}
 </style>
 </head>
@@ -32,7 +35,10 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;bo
 <h1>台北落地窗遙控器</h1>
 <div id="link">尚未連線</div>
 <section id="pair" hidden>
- <p>請在電腦版按「遙控」，或在電視按遙控器「上鍵」，把配對碼輸入這裡。</p>
+ <p>請在電腦版按「遙控」，或在電視按遙控器「上鍵」，再掃描 QR 碼或輸入配對碼。</p>
+ <div class="row"><button id="scanBtn">掃描 QR 碼</button><button id="scanStop" disabled>停止掃描</button></div>
+ <div id="scanBox" hidden><video id="cam" playsinline muted></video></div>
+ <p id="scanMsg"></p>
  <p><input type="text" id="code" placeholder="20 個字的配對碼" autocapitalize="off" autocomplete="off" spellcheck="false"></p>
  <div class="row"><button id="pairBtn">連線</button></div>
 </section>
@@ -90,7 +96,44 @@ $('muteBtn').onclick=()=>send({do:'mute',value:!state.muted});
 $('nextBtn').onclick=()=>send({do:'next'});
 $('showBtn').onclick=()=>send({do:'show',value:!state.showing});
 $('forgetBtn').onclick=()=>{try{localStorage.removeItem('remoteCode');}catch(e){}location.hash='';location.reload();};
-$('pairBtn').onclick=()=>{const v=$('code').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(!WWLink.valid(v)){alert('配對碼應該是 20 個字');return;}code=v;start();};
+$('pairBtn').onclick=()=>{stopScan();const v=$('code').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(!WWLink.valid(v)){alert('配對碼應該是 20 個字');return;}code=v;start();};
+// 相機掃描 QR 碼：影像只在手機上辨識，不上傳；只接受配對碼，不會開啟 QR 裡的網址
+let cam=null,scanGen=0;
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+function codeFrom(text){const v=String(text).trim().split('#').pop().toLowerCase().replace(/\s/g,'');return WWLink.valid(v)?v:'';}
+function stopScan(){scanGen++;if(cam)cam.getTracks().forEach(t=>t.stop());cam=null;$('cam').srcObject=null;$('scanBox').hidden=true;$('scanBtn').disabled=false;$('scanStop').disabled=true;}
+const loadQR=()=>window.jsQR?Promise.resolve():new Promise((ok,no)=>{const t=document.createElement('script');t.src='jsQR.js';t.onload=ok;t.onerror=()=>{t.remove();no(new Error('load'));};document.body.appendChild(t);});
+async function scan(){
+ stopScan();const gen=scanGen;
+ $('scanBtn').disabled=true;$('scanStop').disabled=false;$('scanMsg').textContent='開啟相機中…';
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+  if(gen!==scanGen){stream.getTracks().forEach(t=>t.stop());return;}
+  cam=stream;await loadQR();
+  if(gen!==scanGen)return;
+  $('scanBox').hidden=false;$('cam').srcObject=cam;await $('cam').play();
+  $('scanMsg').textContent='把電視或電腦上的 QR 碼放進畫面';
+  const tick=()=>{
+   if(gen!==scanGen)return;
+   const v=$('cam'),w=Math.min(800,v.videoWidth),h=w*v.videoHeight/v.videoWidth|0;
+   if(w&&h){canvas.width=w;canvas.height=h;ctx.drawImage(v,0,0,w,h);
+    const found=jsQR(ctx.getImageData(0,0,w,h).data,w,h);
+    if(found){const c=codeFrom(found.data);
+     if(c){stopScan();$('scanMsg').textContent='';code=c;history.replaceState(null,'','#'+c);start();return;}
+     $('scanMsg').textContent='這不是台北落地窗的配對 QR 碼';}}
+   setTimeout(tick,200);
+  };
+  tick();
+ }catch(e){
+  if(gen!==scanGen)return;
+  stopScan();
+  $('scanMsg').textContent=e&&e.name==='NotAllowedError'?'相機權限沒有開啟，請到手機設定允許瀏覽器使用相機後再試':'無法使用相機，請改用手動輸入配對碼';
+ }
+}
+$('scanBtn').onclick=scan;
+$('scanStop').onclick=()=>{stopScan();$('scanMsg').textContent='';};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('scanStop').disabled){stopScan();$('scanMsg').textContent='';}});
+addEventListener('pagehide',stopScan);
 start();
 </script>
 </body>
