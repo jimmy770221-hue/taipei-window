@@ -55,6 +55,8 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 <div class="mask" id="panel" hidden><div class="box">
 <div>新增鬧鐘</div><p style="margin:8px 0"><input type="time" id="atime" value="07:00"></p>
 <div>重複（都不選就是只響一次）</div><div id="days"></div>
+<p style="margin:8px 0">鈴聲 <select id="tune"></select></p>
+<p style="margin:8px 0"><label><input type="checkbox" id="repeatBox"> 重複響鈴（響 5 分鐘、休息 60 秒，直到按停止）</label></p>
 <button class="pri" id="addBtn">加入</button> <button id="testBtn">試聽鈴聲</button>
 <div id="list" style="margin-top:12px"></div>
 <p style="color:#a8988a;font-size:13px">要響鈴，這個網頁要開著，電腦不能睡眠或關機。</p>
@@ -74,8 +76,9 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 <p><button id="remoteClose">返回</button></p>
 </div>
 </div>
-<div class="mask" id="ring" hidden><div class="box"><div id="ringTime"></div><p>鬧鐘響了</p><button class="pri" id="stopBtn">停止</button> <button id="snoozeBtn">10 分鐘後再響</button></div></div>
+<div class="mask" id="ring" hidden><div class="box"><div id="ringTime"></div><p id="ringText">鬧鐘響了</p><button class="pri" id="stopBtn">停止</button> <button id="snoozeBtn">10 分鐘後再響</button></div></div>
 <script src="link.js"></script>
+<script src="alarms.js"></script>
 <script>
 const W={clear:['晴',0],hot:['高溫',0],partly:['多雲',0],cloud:['陰',1],fog:['霧',1],drizzle:['雨',1],rain:['雨',1],pour:['大雨',1],torrent:['豪雨',1],torrent2:['大豪雨',1],torrent3:['超大豪雨',1],thunder:['雷雨',1],hail:['冰雹',1],typhoon:['颱風級強風',1]};
 let wx='clear',minute=720,data=null,el=0,last=performance.now();
@@ -480,9 +483,7 @@ function newYear(){
 setInterval(newYear,500);
 let lock=null;
 async function awake(){try{lock=await navigator.wakeLock.request('screen');}catch(e){}}
-let ac=null,ringTimer=null,ringSince=0;
-function audio(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac;}
-function chime(vol){const c=audio();[523.25,659.25,783.99,1046.5].forEach((f,i)=>{const t=c.currentTime+i*.28,g=c.createGain(),o=c.createOscillator(),o2=c.createOscillator(),g2=c.createGain();o.frequency.value=f;o2.frequency.value=f*2;g2.gain.value=.25;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+1.6);o.connect(g);o2.connect(g2);g2.connect(g);g.connect(c.destination);o.start(t);o2.start(t);o.stop(t+1.7);o2.stop(t+1.7);});}
+let ringTimer=null;
 let alarms=[],snoozeAt=0;
 try{alarms=JSON.parse(localStorage.getItem('alarms'))||[];snoozeAt=+localStorage.getItem('snooze')||0;}catch(e){}
 function store(){try{localStorage.setItem('alarms',JSON.stringify(alarms));localStorage.setItem('snooze',snoozeAt);}catch(e){}}
@@ -494,9 +495,9 @@ function draw(){const el=$('list');el.textContent='';alarms.forEach((a,i)=>{cons
  const del=document.createElement('button');del.textContent='刪除';del.onclick=()=>{alarms.splice(i,1);store();draw();};
  r.append(t,s,on,del);el.appendChild(r);});
  $('alarmBtn').textContent=alarms.some(a=>a.on)?'鬧鐘（'+alarms.filter(a=>a.on).length+'）':'鬧鐘';}
-function ring(){if(ringTimer)return;ringSince=Date.now();endShow();bgm.pause();$('ring').hidden=false;$('panel').hidden=true;
- const beat=()=>{const s=(Date.now()-ringSince)/1000;if(s>600){stop();return;}chime(Math.min(.35,.05+s*.01));$('ringTime').textContent=clockText();};beat();ringTimer=setInterval(beat,3000);}
-function stop(){clearInterval(ringTimer);ringTimer=null;$('ring').hidden=true;play();}
+function ring(){if(ringTimer)return;endShow();bgm.pause();$('ring').hidden=false;$('panel').hidden=true;
+ ringTimer=true;WWAlarm.start(tune,repeat,(on,left)=>{$('ringTime').textContent=clockText();$('ringText').textContent=on?'鬧鐘響了':'休息中，'+left+' 秒後再響';},stop);}
+function stop(){ringTimer=null;$('ring').hidden=true;WWAlarm.stop();play();}
 function clockText(){const m=Math.floor(taipeiMin());return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
 function check(){const d=new Date(Date.now()+8*3600e3),m=d.getUTCHours()*60+d.getUTCMinutes(),key=d.toISOString().slice(0,10),wd=d.getUTCDay();
  if(snoozeAt&&Date.now()>=snoozeAt){const late=Date.now()-snoozeAt;snoozeAt=0;store();if(late<120e3)ring();}
@@ -504,9 +505,15 @@ function check(){const d=new Date(Date.now()+8*3600e3),m=d.getUTCHours()*60+d.ge
   if(diff>=0&&diff<=1&&a.done!==key&&(!a.days.length||a.days.includes(wd))){a.done=key;if(!a.days.length)a.on=false;store();draw();ring();}});}
 $('addBtn').onclick=()=>{const v=$('atime').value;if(!v)return;const [h,mm]=v.split(':'),d=new Date(Date.now()+8*3600e3),passed=d.getUTCHours()*60+d.getUTCMinutes()>=+h*60+ +mm;
  alarms.push({time:v,days:[...pick].sort(),on:true,done:passed?d.toISOString().slice(0,10):''});store();draw();};
-$('testBtn').onclick=()=>chime(.25);
+let tune='bell';try{tune=localStorage.getItem('alarmSound')||tune;}catch(e){}
+WWAlarm.list.forEach(([id,n])=>$('tune').add(new Option(n,id)));$('tune').value=tune;
+$('tune').onchange=e=>{tune=e.target.value;try{localStorage.setItem('alarmSound',tune);}catch(x){}WWAlarm.preview(tune);};
+$('testBtn').onclick=()=>WWAlarm.preview(tune);
+let repeat=true;try{repeat=localStorage.getItem('alarmRepeat')!=='0';}catch(e){}
+$('repeatBox').checked=repeat;
+$('repeatBox').onchange=e=>{repeat=e.target.checked;try{localStorage.setItem('alarmRepeat',repeat?'1':'0');}catch(x){}};
 $('alarmBtn').onclick=()=>{$('panel').hidden=false;};
-$('closeBtn').onclick=()=>{$('panel').hidden=true;};
+$('closeBtn').onclick=()=>{WWAlarm.stop();$('panel').hidden=true;};
 $('stopBtn').onclick=stop;
 $('snoozeBtn').onclick=()=>{snoozeAt=Date.now()+600e3;store();stop();};
 function full(){const d=document;if(d.fullscreenElement)d.exitFullscreen();else{const p=d.documentElement.requestFullscreen();if(p)p.catch(()=>{});}}
@@ -520,7 +527,7 @@ function setCurtain(v){curtain=v;try{localStorage.setItem('curtain',v?'1':'0');}
 $('curtainBtn').onclick=()=>setCurtain(!curtain);
 setCurtain(curtain);
 addEventListener('keydown',e=>{if(e.key==='f'||e.key==='F')full();});
-$('startBtn').onclick=()=>{$('start').hidden=true;audio();play();awake();};
+$('startBtn').onclick=()=>{$('start').hidden=true;WWAlarm.unlock();play();awake();};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('start').hidden)awake();});
 let idle;function wake(){$('bar').classList.remove('hide');document.body.style.cursor='';clearTimeout(idle);idle=setTimeout(()=>{$('bar').classList.add('hide');document.body.style.cursor='none';},4000);}
 addEventListener('mousemove',wake);addEventListener('touchstart',wake);wake();
