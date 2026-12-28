@@ -354,10 +354,11 @@ function effects(late){
 }
 function lerp(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return f[i-1][1]+(f[i][1]-f[i-1][1])*t;}return f[f.length-1][1];}
 
-// TV-Web / Desktop 2.0.0. Local time, sunlight, and moonlight share the same view.
+// TV-Web / Desktop 2.0.1. Local time, sunlight, and moonlight share the same view.
 const lightParams = new URLSearchParams(location.search);
 const lightingEnabled = lightParams.get('light') !== '0';
 const cyclePreview = lightParams.get('cycle') === '1';
+const moonPreview = lightParams.get('moon') === 'preview';
 const cycleStart = performance.now();
 const clampLight = v => Math.max(0,Math.min(1,v));
 const radians = Math.PI/180;
@@ -390,7 +391,7 @@ function skyProjection(body){
 function projectSky(minute){
  const now=new Date(),taipei=new Date(now.getTime()+8*3600e3);
  let time=now;
- if(cyclePreview)time=new Date(Date.UTC(taipei.getUTCFullYear(),taipei.getUTCMonth(),taipei.getUTCDate(),-8,Math.floor(minute)));
+ if(cyclePreview||moonPreview)time=new Date(Date.UTC(taipei.getUTCFullYear(),taipei.getUTCMonth(),taipei.getUTCDate(),-8,Math.floor(minute)));
  const key=Math.floor(time.getTime()/60000);
  if(key===lastSkyMinute)return skyPositions;
  const astro=window.Astronomy;
@@ -424,12 +425,17 @@ function lightState(minute,rise,set,wet){
  const elevation=clampLight((sun?.alt??(45*Math.sin(Math.PI*clampLight((minute-rise)/(set-rise)))))/65);
  const visible=1-clampLight((Math.abs(sunX-.5)-.48)/.47);
  const sunStrength=(astro&&!sun?0:1)*(1-city)*visible*clampLight((minute-rise+18)/23)*clampLight((set-minute+11)/18)*(wet?.20:1);
- const moon=astro?.moon;
- const lit=astro?(1-Math.cos(astro.phase))*.5:0;
- const moonStrength=moon&&moon.alt>0?sky*lit*(wet?.18:1)*
+ // An illustrative night in the tour lets viewers check the effect on any date.
+ const demo=cyclePreview||moonPreview;
+ const hourAfterDusk=minute>=set?(minute-set)/60:(minute+1440-set)/60;
+ const travel=clampLight(hourAfterDusk/10);
+ const moon=demo?{x:.404+.285*travel,y:.177-.07*Math.sin(Math.PI*travel),alt:14+4*Math.sin(Math.PI*travel)}:astro?.moon;
+ const phase=demo?2.16:astro?.phase??0;
+ const lit=(1-Math.cos(phase))*.5;
+ const moonStrength=moon&&moon.alt>0?sky*lit*(wet&&!demo?.18:1)*
    clampLight(1-(Math.abs(moon.x-.5)-.35)/.48)*clampLight(moon.alt/8):0;
  return {day,sky,city,gold,blue,sunX,solar:[sunX,sunStrength,elevation],
-  lunar:[moon?.x??.5,moonStrength,clampLight((moon?.alt??0)/65)],moon,phase:astro?.phase??0,lit};
+  lunar:[moon?.x??.5,moonStrength,clampLight((moon?.alt??0)/65)],moon,phase,lit};
 }
 function showMoon(light,wet){
  const m=light.moon;
@@ -449,15 +455,16 @@ function showMoon(light,wet){
  lastMoonFrame=key;
  const ctx=moonCanvas.getContext('2d');if(!ctx)return;
  ctx.clearRect(0,0,960,540);
- const radius=6,size=14,x=Math.round(m.x*960)-7,y=Math.round(m.y*540)-7;
+ const radius=cyclePreview||moonPreview?8:6,size=2*(radius+1);
+ const middle=size/2,x=Math.round(m.x*960)-middle,y=Math.round(m.y*540)-middle;
  const disk=ctx.createImageData(size,size),sx=Math.sin(light.phase),sz=-Math.cos(light.phase);
  for(let row=0;row<size;row++)for(let col=0;col<size;col++){
-  const u=(col+.5-7)/radius,v=(row+.5-7)/radius,r=u*u+v*v;
+  const u=(col+.5-middle)/radius,v=(row+.5-middle)/radius,r=u*u+v*v;
   if(r>=1)continue;
   const normal=Math.sqrt(1-r),litSide=clampLight((u*sx+normal*sz+.04)*10);
   const i=4*(row*size+col),grain=10*Math.sin(col*2.3+row*1.7);
   disk.data[i]=230+grain;disk.data[i+1]=231+grain;disk.data[i+2]=217+grain;
-  disk.data[i+3]=255*litSide*clampLight((1-r)*7)*light.sky*(wet?.43:.90);
+  disk.data[i+3]=255*litSide*clampLight((1-r)*7)*light.sky*(wet&&!cyclePreview&&!moonPreview?.43:.95);
  }
  ctx.putImageData(disk,x,y);
 }
@@ -523,7 +530,10 @@ function tick(now){
  requestAnimationFrame(tick);
  if(now-last2<200)return;last2=now;
  const dt=Math.min(.5,(now-last)/1000);last=now;el+=dt;minute=taipeiMin();
- scene(lightingEnabled&&cyclePreview?((now-cycleStart)*1440/85000+230+1440)%1440:minute);
+ let sceneryMinute=minute;
+ if(lightingEnabled&&moonPreview)sceneryMinute=(sun()[1]+108)%1440;
+ else if(lightingEnabled&&cyclePreview)sceneryMinute=((now-cycleStart)*1440/85000+230+1440)%1440;
+ scene(sceneryMinute);
  if($('day').complete&&$('day').naturalWidth&&$('night').complete&&$('night').naturalWidth)window.APP_READY=true;
  const late=false;
  hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
@@ -825,7 +835,8 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
   vec3 nightCol=texture2D(baseN,uv+shift).rgb*(.94+w*.68+sparkle*.46);
   float moonWidth=.034+.091*directMoon.z+s*.035;
   float moonBand=1.-smoothstep(moonWidth*.18,moonWidth,abs(uv.x-directMoon.x+(v-.5)*.017));
-  nightCol+=vec3(.47,.62,.74)*sparkle*directMoon.y*moonBand*.39;
+  float moonFlecks=smoothstep(.08,.47,w+.21*(a-.5))*mix(.33,1.,a);
+  nightCol+=vec3(.40,.59,.73)*(.095+moonFlecks*.63+sparkle*.56)*directMoon.y*moonBand;
   // Each light group affects its own existing reflection, fading toward the foreground.
   vec4 distanceToLights=abs((uv.x+shift.x)*800.-vec4(323.,400.,478.,672.));
   vec4 reflectedLights=1.-smoothstep(vec4(1.),vec4(9.,7.,7.,8.),distanceToLights);
