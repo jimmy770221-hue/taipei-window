@@ -395,10 +395,21 @@ function tick(now){
 }
 requestAnimationFrame(tick);
 // 輕音樂：整晚輪播，音量固定，用電視遙控器調整
-const bgm=document.getElementById('bgm');
+// TV-Web 1.8.0 · App v10 內建兩首音樂（原生播放器 TVMusic，輪流播放）；舊版 App 或瀏覽器沿用網路上的三首
+const audioEl=document.getElementById('bgm');
+const nativeMusic=!!(window.TVMusic&&TVMusic.ready());
+let bgm=audioEl;
+if(nativeMusic){
+ audioEl.removeAttribute('src');audioEl.load();
+ let vol=1,mute=false;const apply=()=>TVMusic.setVolume(mute?0:vol);
+ bgm={get volume(){return vol;},set volume(v){vol=v;apply();},get muted(){return mute;},set muted(m){mute=m;apply();},
+  get paused(){return !TVMusic.isPlaying();},get currentTime(){return TVMusic.position()/1000;},
+  play(){TVMusic.play();},pause(){TVMusic.pause();}};
+ apply();
+}
 // 3 首鋼琴曲照順序循環；某一首載入失敗就過 15 秒換下一首
 const SONGS=["https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2001%20Aria.mp3", "https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2014%20Variatio%2013%20a%202%20Clav..mp3", "https://archive.org/download/OpenGoldbergVariations/KimikoIshizaka-J.s.Bach--open-GoldbergVariationsBwv988piano-26Variatio25A2Clav..mp3"];let song=0;
-const nextSong=()=>{song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.play();if(p)p.catch(()=>{});};
+const nextSong=()=>{if(nativeMusic){TVMusic.next();return;}song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.play();if(p)p.catch(()=>{});};
 bgm.addEventListener&&bgm.addEventListener('ended',nextSong);
 bgm.addEventListener&&bgm.addEventListener('error',()=>setTimeout(nextSong,15000));
 function music(){if(!showing&&!ringTimer&&bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}

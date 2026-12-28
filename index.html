@@ -49,7 +49,7 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 #ringTime{font-size:64px;font-weight:200}
 </style>
 <div id="dim"></div>
-<div id="bar"><label>音量<input type="range" id="volRange" min="0" max="100" step="5"><output id="volText"></output></label><label>亮度<input type="range" id="brightRange" min="10" max="100" step="5"><output id="brightText"></output></label><button id="curtainBtn">拉上窗簾</button><button id="alarmBtn">鬧鐘</button>
+<div id="bar"><label>音量<input type="range" id="volRange" min="0" max="100" step="5"><output id="volText"></output></label><label>亮度<input type="range" id="brightRange" min="10" max="100" step="5"><output id="brightText"></output></label><button id="musicBtn">選擇音樂</button><input type="file" id="musicFile" accept="audio/*" multiple hidden><button id="curtainBtn">拉上窗簾</button><button id="alarmBtn">鬧鐘</button>
 <button id="remoteBtn">遙控</button><button id="fullBtn">全螢幕（F）</button></div>
 <div class="mask" id="start"><div class="box"><p>按一下開始播放畫面和音樂</p><button class="pri" id="startBtn">開始</button></div></div>
 <div class="mask" id="panel" hidden><div class="box">
@@ -575,6 +575,18 @@ $('remoteReset').onclick=()=>remoteSet(WWLink.newCode());
 $('remoteStop').onclick=()=>remoteSet('');
 $('remoteCopy').onclick=()=>{navigator.clipboard.writeText(remoteUrl()).then(()=>{$('remoteState').textContent='網址已複製';});};
 $('remoteOpen').onclick=()=>window.open(remoteUrl(),'_blank','noopener');
+// 自己的音樂：選一次存在這台電腦的瀏覽器裡（不上傳），多首就輪流播放
+function musicDB(mode,run){return new Promise((ok,no)=>{const o=indexedDB.open('wwMusic',1);
+ o.onupgradeneeded=()=>o.result.createObjectStore('files');o.onerror=()=>no(o.error);
+ o.onsuccess=()=>{const db=o.result,t=db.transaction('files',mode),r=run(t.objectStore('files'));t.oncomplete=()=>{db.close();ok(r.result);};t.onerror=t.onabort=()=>{db.close();no(t.error);};};});}
+function useMusic(files){
+ SONGS.splice(0,SONGS.length,...files.map(f=>URL.createObjectURL(f)));song=0;bgm.src=SONGS[0];
+ $('musicBtn').textContent='選擇音樂（'+files.length+' 首）';
+ if($('start').hidden&&!showing&&!ringTimer)play();}
+$('musicBtn').onclick=()=>$('musicFile').click();
+$('musicFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;useMusic(files);
+ try{await musicDB('readwrite',st=>st.put(files,'list'));}catch(x){alert('音樂可以播放，但這個瀏覽器存不下來，下次要再選一次。');}};
+if(!PREVIEW)musicDB('readonly',st=>st.get('list')).then(f=>{if(f&&f.length)useMusic(f);}).catch(()=>{});
 if(PREVIEW){
  alarms=[];snoozeAt=0;
  $('start').hidden=true;$('bar').style.display='none';bgm.muted=true;bgm.removeAttribute('src');
