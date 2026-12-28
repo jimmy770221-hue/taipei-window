@@ -245,6 +245,102 @@ let cityLights=null;
 try{cityLights=createCityLights();}catch(e){}
 
 // TV-Web 1.5.0（同步電腦版 1.4.0～1.5.3）· Bridge traffic, a distant sailboat, and breaking surf.
+
+// TV-Web / Desktop 2.1.0 · Relit landmarks, near-shore motion, weather and ambient life.
+const naturalParams=new URLSearchParams(location.search);
+const naturalEnabled=naturalParams.get('nature')!=='0';
+function naturalAsset(name){return new URL('../natural/'+name,$('day').src).href;}
+let lightPlates=null,weatherRendered=false,stormFlash=-Infinity;
+function applyLightPlates(light,minute,rise,set,wet){
+ if(!naturalEnabled||naturalParams.get('light')==='0')return;
+ if(!lightPlates){
+  lightPlates=['dawn-light.webp','gold-light.webp'].map(name=>{
+   const image=new Image();image.className='l';image.style.opacity='0';
+   image.style.pointerEvents='none';image.alt='';image.src=naturalAsset(name);
+   const night=$('night');night.parentNode.insertBefore(image,night);
+   return image;
+  });
+ }
+ const dawn=blendLight([[rise-52,0],[rise-21,.46],[rise+10,.94],[rise+71,0]],minute);
+ const gold=blendLight([[set-73,0],[set-22,.64],[set-5,1],[set+32,0]],minute);
+ lightPlates.forEach((img,i)=>{
+  img.style.filter=$('day').style.filter;
+  img.style.opacity=img.complete&&img.naturalWidth?((i?gold:dawn)*(wet?.26:1)).toFixed(3):'0';
+ });
+}
+const precipitation={drizzle:.18,rain:.39,pour:.63,torrent:.83,torrent2:.93,torrent3:1,thunder:.78,hail:.63,typhoon:1};
+const windForView=()=>Math.min(1.4,(Number(data?.current?.wind_speed_10m)||0)/65);
+function createWeatherDetail(){
+ if(!naturalEnabled)return false;
+ const canvas=document.createElement('canvas');
+ canvas.id='weatherDetail';canvas.className='l';canvas.width=960;canvas.height=540;
+ canvas.style.pointerEvents='none';canvas.setAttribute('aria-hidden','true');
+ const ctx=canvas.getContext('2d');if(!ctx)return false;
+ const curtainLayer=$('curtain');curtainLayer.parentNode.insertBefore(canvas,curtainLayer);
+ let seed=48611;
+ const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const drops=Array.from({length:220},()=>[next(),next(),next(),next()]);
+ let rate=0,previous=0,fall=0;
+ function animate(now){
+  try{
+   const paused=document.hidden||curtain||showing;
+   canvas.style.visibility=paused?'hidden':'visible';
+   const active=(precipitation[wx]||0);
+   const dt=previous?Math.min(.12,(now-previous)/1000):0;
+   previous=paused?0:now;
+   rate+=(active-rate)*Math.min(1,dt*2.7);
+   if(paused){schedule(420);return;}
+   const flashAge=(now-stormFlash)/1000;
+   if(rate<.008&&flashAge>1.0){ctx.clearRect(0,0,960,540);schedule(290);return;}
+   fall+=dt*(.25+.87*rate);
+   ctx.clearRect(0,0,960,540);
+   const gust=windForView(),night=nightAmount();
+   const angle=.10+gust*.46+rate*.09;
+   if(rate>.045){
+    ctx.fillStyle='rgba(131,155,170,'+((.016+.105*rate*rate)*(1.-night*.32))+')';
+    ctx.fillRect(0,162,960,378);
+   }
+   for(let layer=0;layer<3;layer++){
+    const n=Math.floor((.18+rate*.82)*(layer===0?100:layer===1?73:47));
+    const speed=.7+layer*.36,length=(2.8+layer*4.1)*(1+rate*.97);
+    ctx.strokeStyle='rgba(206,222,228,'+((.11+layer*.045)*rate*(1.-night*.17))+')';
+    ctx.lineWidth=.52+layer*.24;
+    ctx.beginPath();
+    for(let i=0;i<n;i++){
+     const [rx,ry,v,offset]=drops[i+(layer===0?0:layer===1?100:173)];
+     const y=((ry+fall*speed*(.73+.56*v))%1)*566-12;
+     const x=((rx+fall*angle*.11+offset*.08)%1)*986-13;
+     const extent=length*(.58+v*.82);
+     ctx.moveTo(x,y);ctx.lineTo(x+angle*extent,y+extent);
+    }
+    ctx.stroke();
+   }
+   if(wx==='hail'&&rate>.16){
+    ctx.fillStyle='rgba(230,236,238,'+(rate*.42)+')';
+    for(let i=0;i<26;i++){
+     const [x,y,v]=drops[i];
+     const h=((y+fall*(.94+.48*v))%1)*540;
+     ctx.fillRect(x*960+h*angle*.14,h,1+v,1.2+v*.9);
+    }
+   }
+   if(flashAge>=0&&flashAge<.92){
+    const light=.23*Math.exp(-flashAge*12)+.14*Math.exp(-Math.abs(flashAge-.21)*28);
+    const wash=ctx.createLinearGradient(0,190,0,540);
+    wash.addColorStop(0,'rgba(194,214,245,'+light+')');
+    wash.addColorStop(1,'rgba(161,200,230,'+(light*.37)+')');
+    ctx.fillStyle=wash;ctx.fillRect(0,0,960,540);
+   }
+   schedule(62);
+  }catch(e){
+   canvas.remove();weatherRendered=false;cur='';
+  }
+ }
+ function schedule(delay){setTimeout(()=>requestAnimationFrame(animate),delay);}
+ schedule(0);
+ return true;
+}
+try{weatherRendered=createWeatherDetail();}catch(e){}
+
 const sceneDetailsEnabled=new URLSearchParams(location.search).get('details')!=='0';
 const surfVersion=new URLSearchParams(location.search).get('surf');
 const shoreDetailLevel=sceneDetailsEnabled?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:surfVersion==='1.5.2'?3:4):0;
@@ -318,6 +414,36 @@ function createHarbourMotion(){
   ctx.fillStyle='#c3c6b9';ctx.fillRect(-2.15,-.43,4.55,.31);
   ctx.restore();
  }
+
+ function drawLife(seconds,night){
+  if(!naturalEnabled||night>.28||coastalWeather>.40||W[wx][1])return;
+  const pass=(seconds+6)%92;
+  if(pass<17){
+   const f=pass/17,opacity=fade(f,.12)*.55*(1-night);
+   for(let i=0;i<2;i++){
+    const x=133+139*f-i*8,y=146+6*Math.sin(f*3)+i*2.7;
+    const wing=(Math.sin(seconds*6+i*1.4)*.45+.25);
+    ctx.globalAlpha=opacity*(i?.72:1);ctx.strokeStyle='#425866';ctx.lineWidth=.37;
+    ctx.beginPath();ctx.moveTo(x-2.5,y-wing);ctx.quadraticCurveTo(x-1.1,y-1.15,x,y);
+    ctx.quadraticCurveTo(x+1,y-.72,x+2.2,y-.3-wing);ctx.stroke();
+   }
+  }
+  // Distant pedestrians follow the existing promenade at the right-hand shore.
+  const path=[[773,305],[762,333],[738,367],[707,395],[671,422],[636,445]];
+  for(let i=0;i<4;i++){
+   const phase=(seconds*.0055+i*.24)%1;
+   const f=(i%2?1-phase:phase)*(path.length-1);
+   const a=Math.floor(f),b=Math.min(path.length-1,a+1),u=f-a;
+   const x=path[a][0]+(path[b][0]-path[a][0])*u+(i%2?2.4:-2.4);
+   const y=path[a][1]+(path[b][1]-path[a][1])*u;
+   const size=.68+.95*phase;
+   ctx.globalAlpha=fade(phase,.12)*.64;
+   ctx.fillStyle=['#574c40','#c9cbc4','#8f716c','#373f49'][i];
+   ctx.fillRect(x,y-size,.61,size);
+   ctx.fillStyle='#50483e';ctx.fillRect(x+.13,y-size-.37,.40,.48);
+  }
+ }
+
  let last=0,elapsed=0,carElapsed=0;
  function draw(now){
   try{
@@ -325,6 +451,7 @@ function createHarbourMotion(){
    canvas.style.visibility=paused?'hidden':'visible';
    ctx.clearRect(46,196,168,11);
    ctx.clearRect(263,252,294,43);
+   ctx.clearRect(120,136,172,31);ctx.clearRect(625,296,164,153);
    if(paused){last=0;}
    else{
     if(last){
@@ -335,6 +462,7 @@ function createHarbourMotion(){
     const night=nightAmount();
     drawCars(carElapsed,night);
     drawSailboat(elapsed,night);
+    drawLife(elapsed,night);
     ctx.globalAlpha=1;
    }
    setTimeout(()=>requestAnimationFrame(draw),paused?450:67);
@@ -346,11 +474,11 @@ try{createHarbourMotion();}catch(e){}
 
 let cur='',boltAt=0;
 function effects(late){
- if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
+ if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(weatherRendered&&['drizzle','medium','heavy','typhoon','hail'].includes(n))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
  const b=$('fx_lightning');if(!b)return;
  if(late){b.style.display='none';return;}
  // 雷雨：每次只閃一輪，間隔至少 30 秒
- if(el>boltAt){boltAt=el+rnd(30,50);b.removeAttribute('src');b.src='fx/lightning.webp';b.style.display='';setTimeout(()=>b.style.display='none',1500);}
+ if(el>boltAt){boltAt=el+rnd(30,50);stormFlash=performance.now();b.removeAttribute('src');b.src='fx/lightning.webp';b.style.display='';setTimeout(()=>b.style.display='none',1500);}
 }
 function lerp(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return f[i-1][1]+(f[i][1]-f[i-1][1])*t;}return f[f.length-1][1];}
 
@@ -540,6 +668,7 @@ function scene(m){
  }else{
   landscapeLight=lightState(m,rise,set,wet);
   applyLandscapeLight(landscapeLight,wet);
+  applyLightPlates(landscapeLight,m,rise,set,wet);
  }
  $('off').style.opacity=0; // 熄燈時顯示灰暗城市，不蓋全黑
  if(activeAtmosphere){
@@ -806,6 +935,7 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
  if(/[?&]water=0(?:&|$)/.test(location.search))return;
  const day=$('day'),night=$('night'),c=document.createElement('canvas');
  c.id='bayWater';c.className='l';c.width=1280;c.height=720;c.style.pointerEvents='none';
+ let bakedSurfReady=false;
  let gl,program,stopped=false,previous=0,elapsed=0,delay=67,slow=0;
  function stop(e){stopped=true;c.remove();console.warn('Bay water disabled',e);}
  c.addEventListener('webglcontextlost',stop);
@@ -826,7 +956,8 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
  uniform vec4 cityBands;
  uniform vec3 directSun, directMoon;
  uniform float seaState, timeLighting;
- uniform sampler2D beachMap;
+ uniform sampler2D beachMap,surfAtlas;
+ uniform float bakedSurf;
  uniform float shoreDetail;
  float n(vec2 p){return texture2D(grain,p/128.).r;}
  vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
@@ -983,6 +1114,27 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
     lace*=smoothstep(.17,.84,n(vec2(a*435.+t*.73,sd*1.7+t)));
     float foam=clamp(((crest*.83+lace*.49)*film+ridge*.31+bubbles*.33)*reach,0.,.88);
     vec3 white=mix(vec3(.92,.97,.96)*bright,vec3(.49,.52,.55)*(1.-.18*wet),dusk);
+
+    if(bakedSurf>.5){
+     // The atlas stores cover, advected foam and retained wetness from the bake.
+     float profile=clamp((9.+sd/width*5.2)/33.,0.,1.);
+     float atlasX=(64.0-.5-profile*63.)/64.;
+     float section=a*1.999;
+     float bank=floor(section),bankMix=smoothstep(0.,1.,fract(section));
+     float frame=mod(t*8.+a*25.,192.);
+     float row0=floor(frame),row1=mod(row0+1.,192.),frameMix=fract(frame);
+     vec3 motion0=mix(texture2D(surfAtlas,vec2(atlasX,(bank*192.+row0+.5)/576.)).rgb,
+                      texture2D(surfAtlas,vec2(atlasX,(bank*192.+row1+.5)/576.)).rgb,frameMix);
+     vec3 motion1=mix(texture2D(surfAtlas,vec2(atlasX,((bank+1.)*192.+row0+.5)/576.)).rgb,
+                      texture2D(surfAtlas,vec2(atlasX,((bank+1.)*192.+row1+.5)/576.)).rgb,frameMix);
+     vec3 motion=mix(motion0,motion1,bankMix);
+     cover=motion.r;
+     float wetness=motion.b*(1.-cover)*smoothstep(-1.65,-.84,sd/width)*(1.-smoothstep(.24,1.17,sd/width));
+     sediment=drySand*(1.-(.11+.18*wetness)*wetness);
+     waterline=mix(sediment,clearWater*(.92+.13*agitation),cover);
+     float foamTexture=mix(.56,1.,smoothstep(.16,.84,n(vec2(a*578.+t*.4,sd*2.1-t*.9))));
+     foam=clamp(motion.g*2.75*foamTexture*(1.+seaState*.29)*reach,0.,.90);
+    }
     vec3 blended=mix(waterline,white,foam);
     color=mix(color,blended,join);
     alpha=mix(alpha,1.,join);
@@ -1062,6 +1214,18 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
   if(shoreDetailLevel===4){
    const beach=buildBeachMap();
    texture(4,'beachMap',beach.width,beach.height,beach.bytes);
+   if(naturalEnabled){
+    const atlas=new Image();
+    atlas.onload=()=>{
+     if(stopped||atlas.naturalWidth!==64||atlas.naturalHeight!==576)return;
+     try{
+      texture(5,'surfAtlas');
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
+      bakedSurfReady=gl.getError()===gl.NO_ERROR;
+     }catch(e){bakedSurfReady=false;}
+    };
+    atlas.src=naturalAsset('shore-motion.png');
+   }
   }
 
   gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
@@ -1095,6 +1259,7 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
    const bands=cityLights?.bands;
    gl.uniform4f(gl.getUniformLocation(program,'cityBands'),bands?.[0]||0,bands?.[1]||0,bands?.[2]||0,bands?.[3]||0);
    uniform('shoreDetail',shoreDetailLevel);
+   uniform('bakedSurf',bakedSurfReady?1:0);
    uniform('seaState',coastalWeather);uniform('timeLighting',lightingEnabled?1:0);
    const sunUniform=landscapeLight.solar,moonUniform=landscapeLight.lunar;
    gl.uniform3f(gl.getUniformLocation(program,'directSun'),sunUniform[0],sunUniform[1],sunUniform[2]);
