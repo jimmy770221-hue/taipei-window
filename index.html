@@ -268,7 +268,7 @@ try{cityLights=createCityLights();}catch(e){}
 // Desktop preview 1.4.0 · Bridge traffic, a distant sailboat, and breaking surf.
 const sceneDetailsEnabled=new URLSearchParams(location.search).get('details')!=='0';
 const surfVersion=new URLSearchParams(location.search).get('surf');
-const shoreDetailLevel=sceneDetailsEnabled?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:3):0;
+const shoreDetailLevel=sceneDetailsEnabled?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:surfVersion==='1.5.2'?3:4):0;
 function createHarbourMotion(){
  if(!sceneDetailsEnabled)return;
  const canvas=document.createElement('canvas');
@@ -578,6 +578,7 @@ if(PREVIEW){
  uniform sampler2D baseD,baseN,coast,grain;
  uniform float time,dusk,bright,wet;
  uniform vec4 cityBands;
+ uniform sampler2D beachMap;
  uniform float shoreDetail;
  float n(vec2 p){return texture2D(grain,p/128.).r;}
  vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
@@ -590,8 +591,12 @@ if(PREVIEW){
   float mask=smoothstep(0.,7.,min(y-lim.x,lim.z-y))*smoothstep(-2.,8.,d);
   // Only the beach section can receive the wash. Keep it away from the headland and road.
   float beach=smoothstep(675.,760.,x)*(1.-smoothstep(1082.,1107.,x))*smoothstep(415.,469.,y);
-  bool surfZone=shoreDetail>1.5&&beach>.001&&d>-23.&&d<56.;
-  if(mask<=.001&&!surfZone){gl_FragColor=vec4(0.);return;}
+  bool surfZone=shoreDetail>1.5&&shoreDetail<3.5&&beach>.001&&d>-23.&&d<56.;
+  vec4 shore=vec4(0.);
+  if(shoreDetail>3.5)shore=texture2D(beachMap,uv);
+  float sd=shore.r*68.-34.;
+  bool layeredBeach=shoreDetail>3.5&&shore.a>.97&&abs(sd)<22.;
+  if(mask<=.001&&!surfZone&&!layeredBeach){gl_FragColor=vec4(0.);return;}
   float s=clamp((y-341.)/344.,0.,1.);
   vec2 q=vec2((x-620.)/(7.+13.*s),log(1.+5.*s)*134.);
   float a=n(q*vec2(1.2,1.65)+vec2(.56,-1.07)*t);
@@ -672,6 +677,48 @@ if(PREVIEW){
    color=mix(color,mix(surfDay,surfNight,dusk),textureBlend);
    alpha=mix(alpha,1.,textureBlend);
   }
+
+  if(layeredBeach){
+   float a=shore.g;
+   float reach=smoothstep(.01,.13,a);
+   float depth=smoothstep(.10,.94,a);
+   float width=mix(1.05,5.35,depth);
+   float join=reach*smoothstep(-width*1.85,-width*.85,sd)*(1.-smoothstep(width*1.35,width*3.6,sd));
+   if(join>.001){
+    float angle=-3.14159265*shore.b;
+    vec2 normal=vec2(sin(angle),cos(angle));
+    vec2 stepUV=normal/vec2(800.,450.);
+    // Sample clear water and dry sand behind the original, baked foam line.
+    vec2 seaUV=uv+stepUV*max(0.,width*1.75-sd*.69);
+    vec2 sandUV=uv-stepUV*max(0.,sd*.72+width*1.08);
+    vec3 drySand=mix(tone(texture2D(baseD,sandUV).rgb,1.-.4*wet)*bright,
+                     tone(texture2D(baseN,sandUV).rgb,1.-.3*wet)*(1.-.18*wet),dusk);
+    vec3 clearWater=mix(tone(texture2D(baseD,seaUV+shift*.52).rgb,1.-.4*wet)*bright,
+                       tone(texture2D(baseN,seaUV+shift*.52).rgb,1.-.3*wet)*(1.-.18*wet),dusk);
+    // Waves approach, break, spread across wet sand, then drain back.
+    float phase=fract(t*.151-a*1.28+.085*n(vec2(a*142.,11.)));
+    float uprush=smoothstep(.07,.53,phase);
+    float backwash=smoothstep(.59,1.,phase);
+    float front=mix(2.8,-.63,uprush)+1.1*backwash;
+    float local=(sd/width-front)+.15*(n(vec2(a*343.,t*2.))-.5);
+    float runup=mix(0.,front,smoothstep(.34,.59,phase));
+    float cover=smoothstep(runup-.28,runup+.52,sd/width);
+    float damp=smoothstep(-1.55,-.95,sd/width)*(1.-smoothstep(-.4,.7,sd/width));
+    damp*=mix(.10,.30,uprush*(1.-.6*backwash));
+    vec3 sediment=drySand*(1.-damp);
+    float agitation=n(vec2(a*300.,sd*1.21-t*1.9));
+    vec3 waterline=mix(sediment,clearWater*(.94+.12*agitation),cover);
+    float film=smoothstep(.07,.27,phase)*(1.-smoothstep(.63,.99,phase));
+    float crest=(1.-smoothstep(.15,.78,abs(local)))*(.42+.58*agitation);
+    float lace=smoothstep(.1,.42,local)*(1.-smoothstep(.65,2.1,local));
+    lace*=smoothstep(.17,.84,n(vec2(a*435.+t*.73,sd*1.7+t)));
+    float foam=clamp((crest*.85+lace*.51)*film*reach,0.,.88);
+    vec3 white=mix(vec3(.92,.97,.96)*bright,vec3(.49,.52,.55)*(1.-.18*wet),dusk);
+    vec3 blended=mix(waterline,white,foam);
+    color=mix(color,blended,join);
+    alpha=mix(alpha,1.,join);
+   }
+  }
   gl_FragColor=vec4(color,alpha);
  }`);
   gl.linkProgram(program);
@@ -706,6 +753,48 @@ if(PREVIEW){
   const noise=new Uint8Array(128*128*4);
   for(let i=0;i<noise.length;i+=4)noise[i]=Math.random()*256;
   texture(3,'grain',128,128,noise);
+  // Distance, alongshore position, and water-facing normal for the complete crescent.
+  function buildBeachMap(){
+   const width=384,height=216,bytes=new Uint8Array(width*height*4);
+   const shore=[[561,227.8],[583,228],[605,229.5],[625,232],[647,235],[668,240],
+     [689,247],[704,255],[713,266],[718,278],[716,291],[709,304],[698,316],
+     [683,328],[666,340],[647,352],[628,363],[609,376],[586,389],[563,401],
+     [541,413],[517,426],[490,438],[465,450],[436,464]];
+   let length=0;
+   const segments=shore.slice(1).map(([x,y],i)=>{
+    const [ax,ay]=shore[i],dx=x-ax,dy=y-ay,size=Math.hypot(dx,dy);
+    const segment={ax,ay,dx,dy,size,start:length};length+=size;return segment;
+   });
+   for(let row=0;row<height;row++){
+    const y=(row+.5)*450/height;
+    for(let col=0;col<width;col++){
+     const x=(col+.5)*800/width,i=4*(row*width+col);
+     bytes[i]=255;
+     if(y<221||x<409||x>761)continue;
+     let best=Infinity,dist=0,arc=0,angle=0;
+     for(const {ax,ay,dx,dy,size,start} of segments){
+      const px=x-ax,py=y-ay;
+      const u=Math.max(0,Math.min(1,(px*dx+py*dy)/(size*size)));
+      const distance=(px-u*dx)**2+(py-u*dy)**2;
+      if(distance>=best)continue;
+      best=distance;dist=Math.sign(py*dx-px*dy)*Math.sqrt(distance);
+      arc=(start+u*size)/length;
+      angle=Math.atan2(-dy,dx);
+     }
+     if(best>34*34)continue;
+     bytes[i]=Math.round((dist+34)*255/68);
+     bytes[i+1]=Math.round(arc*255);
+     bytes[i+2]=Math.round(-angle*255/Math.PI);
+     bytes[i+3]=255;
+    }
+   }
+   return {width,height,bytes};
+  }
+  if(shoreDetailLevel===4){
+   const beach=buildBeachMap();
+   texture(4,'beachMap',beach.width,beach.height,beach.bytes);
+  }
+
   gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
   $('tint').parentNode.insertBefore(c,$('harbourMotion')||cityLights?.canvas||activeAtmosphere?.canvas||$('tint'));
  }
