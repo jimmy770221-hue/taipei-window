@@ -267,6 +267,7 @@ try{cityLights=createCityLights();}catch(e){}
 
 // Desktop preview 1.4.0 · Bridge traffic, a distant sailboat, and breaking surf.
 const sceneDetailsEnabled=new URLSearchParams(location.search).get('details')!=='0';
+const shoreDetailLevel=sceneDetailsEnabled?(new URLSearchParams(location.search).get('surf')==='legacy'?1:2):0;
 function createHarbourMotion(){
  if(!sceneDetailsEnabled)return;
  const canvas=document.createElement('canvas');
@@ -581,7 +582,10 @@ if(PREVIEW){
   vec3 lim=texture2D(coast,vec2(uv.x,.5)).rgb*400.+320.;
   float d=(lim.y-y)*(.88-.42*smoothstep(944.,1108.,x));
   float mask=smoothstep(0.,7.,min(y-lim.x,lim.z-y))*smoothstep(-2.,8.,d);
-  if(mask<=.001){gl_FragColor=vec4(0.);return;}
+  // Only the beach section can receive the wash. Keep it away from the headland and road.
+  float beach=smoothstep(675.,760.,x)*(1.-smoothstep(1082.,1107.,x))*smoothstep(415.,469.,y);
+  bool surfZone=shoreDetail>1.5&&beach>.001&&d>-17.&&d<56.;
+  if(mask<=.001&&!surfZone){gl_FragColor=vec4(0.);return;}
   float s=clamp((y-341.)/344.,0.,1.);
   vec2 q=vec2((x-620.)/(7.+13.*s),log(1.+5.*s)*134.);
   float a=n(q*vec2(1.2,1.65)+vec2(.56,-1.07)*t);
@@ -603,7 +607,7 @@ if(PREVIEW){
    float edge=d+(n(p*.064+t*.18)-.5)*6.+sin(phase)*4.8*k;
    float line=1.-smoothstep(0.,6.*k,abs(edge-8.*k));
    float foam=line*(.53+.34*cos(phase))*smoothstep(.13,.78,n(p*vec2(.32,.54)+vec2(.3,1.)*t))*smoothstep(400.,465.,y);
-   if(shoreDetail>.5){
+   if(shoreDetail>.5&&shoreDetail<1.5){
     // Neighboring sections break at different times, and the first line retreats.
     float segment=n(vec2(x*.38,t*.72));
     float cycle=.5+.5*sin(phase*.8+2.9*segment);
@@ -614,11 +618,36 @@ if(PREVIEW){
     float fragments=smoothstep(.13,.86,n(p*vec2(.48,.83)+vec2(t*.41,t*.95)));
     foam=(crest+returnWash)*fragments*smoothstep(406.,480.,y)*mix(.38,1.,segment);
    }
+   if(shoreDetail>1.5)foam=0.;
    dayCol=mix(dayCol,vec3(.96,.99,1.),foam);
    nightCol+=vec3(.42,.43,.48)*foam;
   }
   vec3 color=mix(tone(dayCol,1.-.4*wet)*bright,tone(nightCol,1.-.3*wet)*(1.-.18*wet),dusk);
-  gl_FragColor=vec4(color,mask*.81);
+  float alpha=mask*.81;
+  if(surfZone){
+   float perspective=mix(.53,1.,smoothstep(444.,680.,y));
+   float localPhase=.08*n(vec2(x*.50,13.))+.06*sin(x*.030);
+   float tide=fract(t*.143+x*.0018+localPhase);
+   float roughness=(n(vec2(x*.96,t*1.1))-.5)*4.;
+   float advance=smoothstep(.04,.54,tide);
+   float retreat=smoothstep(.60,.98,tide);
+   float crestPosition=(mix(40.,-10.,advance)+24.*retreat+roughness)*perspective;
+   float offset=d-crestPosition;
+   float active=smoothstep(.05,.23,tide)*(1.-smoothstep(.78,.99,tide));
+   float ribbons=smoothstep(.16,.80,n(p*vec2(.64,1.12)+vec2(t*.62,-t*.63)));
+   float crest=1.-smoothstep(.75,3.6,abs(offset)/perspective);
+   float wash=smoothstep(-.5,3.,offset)*(1.-smoothstep(3.,16.,offset/perspective));
+   float foam=clamp((crest*.93+wash*.46)*active*beach*(.53+.47*ribbons),0.,.89);
+   float sand=(1.-smoothstep(-.4,2.,d))*smoothstep(-16.,-9.,d);
+   float damp=.22*sand*beach*smoothstep(.32,.61,tide)*(1.-smoothstep(.66,1.,tide));
+   vec3 shoreDay=tone(texture2D(baseD,uv).rgb,1.-.4*wet)*bright;
+   vec3 shoreNight=tone(texture2D(baseN,uv).rgb,1.-.3*wet)*(1.-.18*wet);
+   vec3 substrate=mix(mix(shoreDay,shoreNight,dusk),color,mask);
+   vec3 foamColor=mix(vec3(.94,.99,1.)*bright,vec3(.51,.55,.61)*(1.-.18*wet),dusk);
+   color=mix(substrate*(1.-damp),foamColor,foam);
+   alpha=max(alpha,max(foam*.92,damp*1.65));
+  }
+  gl_FragColor=vec4(color,alpha);
  }`);
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -682,7 +711,7 @@ if(PREVIEW){
    uniform('time',elapsed);uniform('dusk',Number(getComputedStyle(night).opacity));
    const bands=cityLights?.bands;
    gl.uniform4f(gl.getUniformLocation(program,'cityBands'),bands?.[0]||0,bands?.[1]||0,bands?.[2]||0,bands?.[3]||0);
-   uniform('shoreDetail',sceneDetailsEnabled?1:0);
+   uniform('shoreDetail',shoreDetailLevel);
    uniform('bright',parseFloat(day.style.filter.split('(')[1])||1);uniform('wet',W[wx][1]);
    gl.drawArrays(gl.TRIANGLES,0,3);c.style.visibility='visible';
    setTimeout(schedule,delay);
