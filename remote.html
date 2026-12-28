@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1613">
+<title>台北落地窗遙控器</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{margin:0;background:#15110e;color:#eee3d6;font:16px/1.5 system-ui,"Noto Sans TC",sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:19px;margin:0 0 4px}
+#link{color:#a8988a;font-size:14px;margin-bottom:12px}
+#link.ok{color:#8fd08f}
+#view{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#000;border-radius:12px}
+#view iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;transform-origin:0 0;pointer-events:none}
+#cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);text-align:center;padding:12px}
+#cover[hidden]{display:none}
+.note{color:#a8988a;font-size:13px;margin:6px 0 14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+button{background:#2b231e;color:#eee3d6;border:1px solid #6b5443;border-radius:12px;padding:16px 8px;font-size:17px;cursor:pointer}
+button.on{background:#b26b32;border-color:#e59a55;color:#fff}
+button:disabled,input:disabled{opacity:.4}
+label{display:block;margin:14px 0 6px}
+input[type=range]{width:100%;accent-color:#e59a55}
+input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;border-radius:10px;border:1px solid #6b5443;background:#0f0c0a;color:#eee3d6}
+</style>
+</head>
+<body>
+<main>
+<h1>台北落地窗遙控器</h1>
+<div id="link">尚未連線</div>
+<section id="pair" hidden>
+ <p>請在電腦版按「遙控」，把配對碼輸入這裡。</p>
+ <p><input type="text" id="code" placeholder="20 個字的配對碼" autocapitalize="off" autocomplete="off" spellcheck="false"></p>
+ <div class="row"><button id="pairBtn">連線</button></div>
+</section>
+<section id="panel" hidden>
+ <div id="view"><iframe id="frame" title="同步預覽" src="index.html?preview=1"></iframe><div id="cover">等待電腦版回應…</div></div>
+ <div class="note">同步預覽：依照對方目前的狀態重畫，雲和海浪的位置不會完全相同。</div>
+ <div class="row"><button data-curtain="1">拉上窗簾</button><button data-curtain="0">拉開窗簾</button></div>
+ <label for="vol">背景音樂音量 <span id="volText"></span></label>
+ <input type="range" id="vol" min="0" max="100" step="5">
+ <div class="row" style="margin-top:12px"><button id="muteBtn">靜音</button><button id="nextBtn">下一首</button></div>
+ <div class="row"><button id="showBtn">播放煙火</button><button id="forgetBtn">更換配對碼</button></div>
+</section>
+</main>
+<script src="link.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let code='',link=null,state=null,heard=0,online=false,volHold=0;
+try{code=localStorage.getItem('remoteCode')||'';}catch(e){}
+if(WWLink.valid(location.hash.slice(1)))code=location.hash.slice(1);
+function fit(){$('frame').style.transform='scale('+($('view').clientWidth/1280)+')';}
+addEventListener('resize',fit);
+function preview(){if(state)$('frame').contentWindow.postMessage({wwPreview:{curtain:state.curtain}},location.origin);}
+$('frame').onload=preview;
+function render(){
+ const alive=online&&state&&Date.now()-heard<45e3;
+ $('link').textContent=!online?'連線到中繼站中…':alive?'已連上電腦版':'找不到電腦版（請確認它開著，而且遙控已開啟）';
+ $('link').className=alive?'ok':'';
+ document.querySelectorAll('#panel button:not(#forgetBtn),#vol').forEach(e=>e.disabled=!alive);
+ const cover=!alive?'等待電腦版回應…':!state.started?'電腦版還沒按「開始」：音樂和煙火要先在電腦上按一次':state.ringing?'電腦版鬧鐘響鈴中':state.showing?'煙火播放中':'';
+ $('cover').hidden=!cover;$('cover').textContent=cover;
+ if(!state)return;
+ document.querySelectorAll('[data-curtain]').forEach(b=>b.className=(b.dataset.curtain==='1')===state.curtain?'on':'');
+ if(Date.now()-volHold>1500){$('vol').value=Math.round(state.volume*100);}
+ $('volText').textContent=$('vol').value+'%';
+ $('muteBtn').textContent=state.muted?'取消靜音':'靜音';$('muteBtn').className=state.muted?'on':'';
+ $('showBtn').textContent=state.showing?'停止煙火':'播放煙火';$('showBtn').className=state.showing?'on':'';
+ if(!state.started)$('showBtn').disabled=true;
+}
+const send=m=>link&&link.send(m);
+async function start(){
+ $('pair').hidden=WWLink.valid(code);$('panel').hidden=!WWLink.valid(code);
+ if(!WWLink.valid(code))return;
+ try{localStorage.setItem('remoteCode',code);}catch(e){}
+ fit();
+ link=await WWLink.open(code,'remote',m=>{if(m&&m.state){state=m.state;heard=Date.now();preview();render();}},v=>{online=v;if(v)send({do:'hello'});render();});
+ render();
+}
+setInterval(()=>{if(link){send({do:'hello'});render();}},15e3);
+setInterval(render,3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)send({do:'hello'});});
+document.querySelectorAll('[data-curtain]').forEach(b=>b.onclick=()=>send({do:'curtain',value:b.dataset.curtain==='1'}));
+let volTimer;
+$('vol').oninput=()=>{volHold=Date.now();$('volText').textContent=$('vol').value+'%';clearTimeout(volTimer);volTimer=setTimeout(()=>send({do:'volume',value:$('vol').value/100}),150);};
+$('muteBtn').onclick=()=>send({do:'mute',value:!state.muted});
+$('nextBtn').onclick=()=>send({do:'next'});
+$('showBtn').onclick=()=>send({do:'show',value:!state.showing});
+$('forgetBtn').onclick=()=>{try{localStorage.removeItem('remoteCode');}catch(e){}location.hash='';location.reload();};
+$('pairBtn').onclick=()=>{const v=$('code').value.toLowerCase().replace(/[^a-z0-9]/g,'');if(!WWLink.valid(v)){alert('配對碼應該是 20 個字');return;}code=v;start();};
+start();
+</script>
+</body>
+</html>
