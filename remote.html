@@ -35,7 +35,7 @@ input[type=text]{width:100%;box-sizing:border-box;font-size:18px;padding:12px;bo
 <h1>台北落地窗遙控器</h1>
 <div id="link">尚未連線</div>
 <section id="pair" hidden>
- <p>請在電腦版按「遙控」，或在電視按遙控器「上鍵」，再掃描 QR 碼或輸入配對碼。</p>
+ <p>請在電腦版按「遙控」，或在電視功能表選「配對碼及 QR 碼」，再掃描 QR 碼或輸入配對碼。</p>
  <div class="row"><button id="scanBtn">掃描 QR 碼</button><button id="scanStop" disabled>停止掃描</button></div>
  <div id="scanBox" hidden><video id="cam" playsinline muted></video></div>
  <p id="scanMsg"></p>
@@ -67,7 +67,7 @@ function render(){
  $('link').textContent=!online?'連線到中繼站中…':alive?'已連上'+who:'找不到畫面（請確認電視或電腦開著，而且遙控已開啟）';
  $('link').className=alive?'ok':'';
  document.querySelectorAll('#panel button:not(#forgetBtn),#vol').forEach(e=>e.disabled=!alive);
- const cover=!alive?'等待畫面回應…':!state.started?'電腦版還沒按「開始」：音樂和煙火要先在電腦上按一次':state.ringing?'電腦版鬧鐘響鈴中':state.showing?'煙火播放中':'';
+ const cover=!alive?'等待畫面回應…':!state.started?'電腦版還沒按「開始」：音樂和煙火要先在電腦上按一次':state.ringing?'鬧鐘響鈴中':state.showing?'煙火播放中':'';
  $('cover').hidden=!cover;$('cover').textContent=cover;
  if(!state)return;
  document.querySelectorAll('[data-curtain]').forEach(b=>b.className=(b.dataset.curtain==='1')===state.curtain?'on':'');

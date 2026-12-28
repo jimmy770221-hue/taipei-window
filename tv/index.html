@@ -30,7 +30,7 @@ background:#000}
 <div style="font-size:24px">手機遙控</div><p style="margin:6px 0 12px">用手機掃描 QR 碼</p>
 <div id="pairQr" style="background:#fff;border-radius:8px;display:inline-block;padding:10px;line-height:0;min-width:200px;min-height:200px"></div>
 <p id="pairCodeText" style="margin:10px 0 2px;letter-spacing:1px"></p><p id="pairState" style="margin:0 0 8px;color:#a8988a"></p>
-<p style="margin:0;color:#a8988a;font-size:15px">按「確定」或「上鍵」收起　・　按「下鍵」關閉遙控</p></div>
+<p style="margin:0;color:#a8988a;font-size:15px">掃描後就配對完成　・　按「返回」回功能表</p></div>
 <script src="../link.js"></script>
 <script>
 const W={clear:['晴',0],hot:['高溫',0],partly:['多雲',0],cloud:['陰',1],fog:['霧',1],drizzle:['雨',1],rain:['雨',1],pour:['大雨',1],torrent:['豪雨',1],torrent2:['大豪雨',1],torrent3:['超大豪雨',1],thunder:['雷雨',1],hail:['冰雹',1],typhoon:['颱風級強風',1]};
@@ -401,7 +401,7 @@ const SONGS=["https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishiz
 const nextSong=()=>{song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.play();if(p)p.catch(()=>{});};
 bgm.addEventListener&&bgm.addEventListener('ended',nextSong);
 bgm.addEventListener&&bgm.addEventListener('error',()=>setTimeout(nextSong,15000));
-function music(){if(!showing&&bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
+function music(){if(!showing&&!ringTimer&&bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
 // 跨年煙火秀（10 分鐘，分 4 個檔案接著播），播完回到風景
 const SEG=4,sv=[document.getElementById('showA'),document.getElementById('showB')],box=document.getElementById('show');
 let showing=false,si=0,seen=0,manual=false,clearT=0;
@@ -421,7 +421,7 @@ sv.forEach(v=>{
 // 網路斷掉卡住超過 30 秒就放棄，回到風景
 setInterval(()=>{if(showing&&!document.hidden&&Date.now()-seen>30e3)endShow();},5000);
 const resumeMusic=()=>music();
-const canShow=()=>true;
+const canShow=()=>!ringTimer;
 // 只在跨年播放：台北時間 1/1 00:00～00:10。中途打開就從當下時間接著播，00:10 結束
 function newYearSec(){const d=new Date(Date.now()+8*3600e3);if(d.getUTCMonth()||d.getUTCDate()!==1||d.getUTCHours())return -1;const s=d.getUTCMinutes()*60+d.getUTCSeconds();return s<600?s:-1;}
 let played=0;
@@ -433,31 +433,29 @@ function newYear(){
  if(s>=0&&(!showing||manual)&&played!==y&&canShow()){played=y;manual=false;startShow(s);}else if(s<0&&showing&&!manual)endShow();
 }
 setInterval(newYear,500);
-// 遙控器「確定」鍵：按一下從頭播放煙火，再按一下停止
-addEventListener('keydown',e=>{if(e.repeat||!(e.key==='Enter'||e.keyCode===13||e.keyCode===23))return;e.preventDefault();if(!$('pairBox').hidden){pairShow(false);return;}if(showing)endShow();else{manual=true;startShow(0);}});
 // 窗簾純黑
 // 遮光窗簾：記住開關狀態，自動更新重新載入後也維持
 let curtain=false;try{curtain=localStorage.getItem('curtain')==='1';}catch(e){}
 function setCurtain(v){curtain=v;try{localStorage.setItem('curtain',v?'1':'0');}catch(e){}
  $('curtain').classList.toggle('closed',v);hudT=0;}
 setCurtain(curtain);
-// 遙控器：左鍵拉上窗簾、右鍵拉開
-addEventListener('keydown',e=>{const left=e.key==='ArrowLeft'||e.keyCode===37||e.keyCode===21,right=e.key==='ArrowRight'||e.keyCode===39||e.keyCode===22;if(!left&&!right)return;e.preventDefault();if(curtain!==left)setCurtain(left);});
-// TV-Web 1.6.0 · 手機遙控（預設關閉）：遙控器上鍵顯示配對 QR，下鍵（畫面開著時）關閉
+// TV-Web 1.7.0 · 手機遙控：從功能表「配對碼」顯示 QR；掃描後即完成配對
 let remote=null,remoteCode='',remoteUp=false,remoteGen=0,pairT=0;
 try{const v=parseFloat(localStorage.getItem('volume'));if(v>=0&&v<=1)bgm.volume=v;}catch(e){}
-const remoteState=()=>({device:'tv',curtain,volume:bgm.volume,muted:bgm.muted,started:true,showing,ringing:false});
+const remoteState=()=>({device:'tv',curtain,volume:bgm.volume,muted:bgm.muted,started:true,showing,ringing:!!ringTimer});
 const report=()=>{if(remote)remote.send({state:remoteState()});};
 function command(m){
  if(!m)return;
+ if(m.do==='hello'&&!$('pairBox').hidden){phoneSeen=true;pairText();}
  if(m.do==='curtain')setCurtain(!!m.value);
  else if(m.do==='volume'){const v=Math.min(1,Math.max(0,+m.value));if(v>=0){bgm.volume=v;if(v>0)bgm.muted=false;try{localStorage.setItem('volume',v);}catch(e){}}}
  else if(m.do==='mute')bgm.muted=!!m.value;
- else if(m.do==='next'){if(!showing)nextSong();}
- else if(m.do==='show'){if(!m.value)endShow();else if(!showing){manual=true;startShow(0);}}
+ else if(m.do==='next'){if(!showing&&!ringTimer)nextSong();}
+ else if(m.do==='show'){if(!m.value)endShow();else if(!showing&&!ringTimer){manual=true;startShow(0);}}
  setTimeout(report,100);
 }
-function pairText(){$('pairState').textContent=remoteUp?'已連上中繼站，等待手機操作':'連線中…';}
+let phoneSeen=false;
+function pairText(){$('pairState').textContent=!remoteUp?'連線中…':phoneSeen?'手機已配對完成':'已連上中繼站，請用手機掃描';}
 async function remoteStart(){
  const gen=++remoteGen;
  if(remote)remote.close();
@@ -469,21 +467,111 @@ async function remoteStart(){
 function remoteSet(code){remoteCode=code;try{code?localStorage.setItem('tvPairCode',code):localStorage.removeItem('tvPairCode');}catch(e){}
  if(code)remoteStart();else{remoteGen++;if(remote)remote.close();remote=null;}}
 function pairShow(on){
- clearTimeout(pairT);$('pairBox').hidden=!on;if(!on)return;
+ clearTimeout(pairT);$('pairBox').hidden=!on;if(!on){if(view==='qr'){view='menu';draw();}return;}
+ phoneSeen=false;
  if(!remoteCode)remoteSet(WWLink.newCode());
  $('pairCodeText').textContent=remoteCode.match(/.{4}/g).join(' ');pairText();
  const make=()=>{if(!remoteCode)return;const q=qrcode(0,'M');q.addData(new URL('../remote.html#'+remoteCode,location.href).href);q.make();$('pairQr').innerHTML=q.createImgTag(5,0);};
  if(window.qrcode)make();else{const t=document.createElement('script');t.src='../qrcode.js';t.onload=make;document.body.appendChild(t);}
  pairT=setTimeout(()=>pairShow(false),3*60e3);
 }
-addEventListener('keydown',e=>{const up=e.key==='ArrowUp'||e.keyCode===38||e.keyCode===19,down=e.key==='ArrowDown'||e.keyCode===40||e.keyCode===20;if(e.repeat||(!up&&!down))return;e.preventDefault();
- if(up)pairShow($('pairBox').hidden);else if(!$('pairBox').hidden){remoteSet('');pairShow(false);}});
 try{const c=localStorage.getItem('tvPairCode');if(WWLink.valid(c)){remoteCode=c;remoteStart();}}catch(e){}
 setInterval(report,20e3);
+// ===== 功能表：確定＝開啟／確定，返回＝回上一層，上下左右＝移動／調整 =====
+let view='none',sel=0,alarmSel=0,editSel=0,daySel=0,editing=null;
+let bright=100;try{const v=+localStorage.getItem('tvBright');if(v>=10&&v<=100)bright=v;}catch(e){}
+const box2=(css,id)=>{const d=document.createElement('div');d.style.cssText=css;if(id)d.id=id;document.body.appendChild(d);return d;};
+const dim=box2('position:fixed;left:0;top:0;width:100vw;height:100vh;background:#000;pointer-events:none;z-index:8000','dim');
+const setBright=v=>{bright=Math.min(100,Math.max(10,v));dim.style.opacity=(100-bright)/100;try{localStorage.setItem('tvBright',bright);}catch(e){}};
+setBright(bright);
+const side=box2("position:fixed;top:0;right:0;height:100%;width:30vw;box-sizing:border-box;padding:5vh 1.6vw;background:rgba(24,19,16,.94);color:#eee3d6;font:2vw/1.5 system-ui,'Noto Sans TC',sans-serif;border-left:1px solid #6b5443;z-index:9000;transform:translateX(101%);transition:transform .35s ease;overflow:hidden",'menu');
+const row=(on,label,value)=>'<div style="display:flex;justify-content:space-between;gap:1vw;padding:1.3vh 1vw;margin-bottom:.8vh;border-radius:.8vw;border:2px solid '+(on?'#e59a55':'transparent')+';background:'+(on?'#b26b32':'#2b231e')+'"><span>'+label+'</span><span>'+(value||'')+'</span></div>';
+const head=(t,h)=>'<div style="font-size:2.4vw;margin-bottom:2vh">'+t+'</div>'+(h?'<div style="font-size:1.3vw;color:#a8988a;margin-top:2vh">'+h+'</div>':'');
+const page=(title,rows,hint)=>{side.innerHTML=head(title)+rows+'<div style="font-size:1.3vw;color:#a8988a;margin-top:2vh">'+hint+'</div>';};
+const bar=p=>'<div style="height:1.6vh;background:#2b231e;border-radius:1vh;margin:2vh 0"><div style="height:100%;width:'+p+'%;background:#e59a55;border-radius:1vh"></div></div><div style="text-align:center;font-size:4vw">'+p+'%</div>';
+const DAY='日一二三四五六',ORDER=[1,2,3,4,5,6,0];
+const daysText=a=>!a.days.length?'只響一次':a.days.length===7?'每天':'週'+ORDER.filter(d=>a.days.includes(d)).map(d=>DAY[d]).join('');
+const pad=n=>String(n).padStart(2,'0');
+function draw(){
+ side.style.transform=view==='none'||view==='qr'?'translateX(101%)':'translateX(0)';
+ if(view==='menu')page('功能表',[['音量',bgm.muted?'靜音':Math.round(bgm.volume*100)+'%'],['畫面亮度',bright+'%'],['鬧鐘',alarms.filter(a=>a.on).length?alarms.filter(a=>a.on).length+' 個':'關'],['窗簾',curtain?'已拉上':'已拉開'],['煙火',showing?'播放中':'停止'],['配對碼及 QR 碼','']].map((r,i)=>row(i===sel,r[0],r[1])).join(''),'上下移動　確定選擇　返回關閉');
+ else if(view==='vol')page('音量',bar(bgm.muted?0:Math.round(bgm.volume*100)),'左右調整　返回功能表');
+ else if(view==='bright')page('畫面亮度',bar(bright),'左右調整　返回功能表');
+ else if(view==='alarm'){const list=['＋ 新增鬧鐘'].concat(alarms.map(a=>a.time+'　'+daysText(a))),first=Math.max(0,alarmSel-6);
+  page('鬧鐘',list.slice(first,first+7).map((t,i)=>row(i+first===alarmSel,t,i+first?(alarms[i+first-1].on?'開':'關'):'')).join(''),'上下移動　確定設定　返回功能表<br>鬧鐘只在落地窗 App 開著時會響');}
+ else if(view==='edit'){const a=editing,[h,m]=a.time.split(':');
+  const days=ORDER.map((d,i)=>'<span style="display:inline-block;width:2.6vw;text-align:center;border-radius:.5vw;border:2px solid '+(editSel===2&&i===daySel?'#fff':'transparent')+';background:'+(a.days.includes(d)?'#e59a55':'#15110e')+'">'+DAY[d]+'</span>').join('');
+  page('鬧鐘設定',row(editSel===0,'時','‹ '+h+' ›')+row(editSel===1,'分','‹ '+m+' ›')+row(editSel===2,days)+'<div style="font-size:1.3vw;color:#a8988a;margin:-.3vh 0 .8vh">'+daysText(a)+'</div>'+row(editSel===3,'啟用',a.on?'開':'關')+row(editSel===4,'刪除這個鬧鐘'),'上下移動　左右調整　確定切換<br>設定自動儲存，返回鬧鐘清單');}
+}
+function go(v){view=v;draw();}
+// ===== 鬧鐘 =====
+let alarms=[],snoozeAt=0,ac=null,ringTimer=null,ringSince=0,ringSel=0;
+try{alarms=JSON.parse(localStorage.getItem('tvAlarms'))||[];snoozeAt=+localStorage.getItem('tvSnooze')||0;}catch(e){}
+function store(){try{localStorage.setItem('tvAlarms',JSON.stringify(alarms));localStorage.setItem('tvSnooze',snoozeAt);}catch(e){}}
+const today=()=>new Date(Date.now()+8*3600e3);
+// 改過時間後，如果今天這個時間已經過了（含這一分鐘），今天就不響
+function rearm(a){const d=today(),[h,m]=a.time.split(':');a.done=d.getUTCHours()*60+d.getUTCMinutes()>=+h*60+ +m?d.toISOString().slice(0,10):'';store();}
+function chime(vol){ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
+ [523.25,659.25,783.99,1046.5].forEach((f,i)=>{const t=ac.currentTime+i*.28,g=ac.createGain(),o=ac.createOscillator();o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+1.6);o.connect(g);g.connect(ac.destination);o.start(t);o.stop(t+1.7);});}
+const ringBox=box2("position:fixed;left:0;top:0;width:100vw;height:100vh;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.7);color:#eee3d6;font:2.4vw/1.6 system-ui,'Noto Sans TC',sans-serif;text-align:center;z-index:10000",'ring');
+function drawRing(){const b=(i,t)=>'<span style="display:inline-block;margin:0 1vw;padding:1.5vh 2vw;border-radius:1vw;background:'+(ringSel===i?'#b26b32':'#2b231e')+'">'+t+'</span>';
+ const d=today();ringBox.innerHTML='<div><div style="font-size:9vw;font-weight:200">'+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+'</div><p>鬧鐘響了</p>'+b(0,'停止')+b(1,'10 分鐘後再響')+'</div>';}
+function ring(){if(ringTimer)return;ringSince=Date.now();ringSel=0;endShow();bgm.pause();ringBox.style.display='flex';
+ const beat=()=>{const sec=(Date.now()-ringSince)/1000;if(sec>600){stopRing();return;}chime(Math.min(.35,.05+sec*.01));drawRing();};ringTimer=setInterval(beat,3000);beat();report();}
+function stopRing(){clearInterval(ringTimer);ringTimer=null;ringBox.style.display='none';music();report();}
+function check(){const d=today(),m=d.getUTCHours()*60+d.getUTCMinutes(),key=d.toISOString().slice(0,10),wd=d.getUTCDay();
+ if(snoozeAt&&Date.now()>=snoozeAt){const late=Date.now()-snoozeAt;snoozeAt=0;store();if(late<120e3)ring();}
+ alarms.forEach(a=>{if(!a.on||a===editing)return;const [h,mm]=a.time.split(':'),diff=m-(+h*60+ +mm);
+  if(diff>=0&&diff<=1&&a.done!==key&&(!a.days.length||a.days.includes(wd))){a.done=key;if(!a.days.length)a.on=false;store();ring();draw();}});}
+setInterval(check,1000);
+// ===== 按鍵 =====
+function press(k){
+ if(ringTimer){
+  if(k==='left'||k==='right'){ringSel=k==='right'?1:0;drawRing();}
+  else if(k==='ok'){if(ringSel){snoozeAt=Date.now()+600e3;store();}stopRing();}
+  else if(k==='back')stopRing();
+  return;}
+ const step=k==='left'?-1:k==='right'?1:0,move=k==='up'?-1:k==='down'?1:0;
+ if(view==='none'){if(k==='ok')go('menu');return;}
+ if(view==='qr'){if(k==='back'||k==='ok')pairShow(false);return;}
+ if(view==='menu'){
+  if(move)sel=(sel+move+6)%6;
+  else if(k==='back')view='none';
+  else if(k==='ok'){
+   if(sel===0)view='vol';else if(sel===1)view='bright';else if(sel===2){view='alarm';alarmSel=0;}
+   else if(sel===3){setCurtain(!curtain);report();}
+   else if(sel===4){if(showing)endShow();else{view='none';manual=true;startShow(0);}setTimeout(report,100);}
+   else{view='qr';draw();pairShow(true);return;}}
+  draw();return;}
+ if(view==='vol'||view==='bright'){
+  if(k==='ok'||k==='back')view='menu';
+  else if(step&&view==='bright')setBright(bright+step*5);
+  else if(step){const v=Math.min(1,Math.max(0,(Math.round((bgm.muted?0:bgm.volume)*20)+step)/20));bgm.volume=v;bgm.muted=false;try{localStorage.setItem('volume',v);}catch(e){}report();}
+  draw();return;}
+ if(view==='alarm'){const n=alarms.length+1;
+  if(move)alarmSel=(alarmSel+move+n)%n;
+  else if(k==='back')view='menu';
+  else if(k==='ok'){if(alarmSel===0){const a={time:'07:00',days:[],on:true,done:''};rearm(a);alarms.push(a);store();alarmSel=alarms.length;}
+   editing=alarms[alarmSel-1];editSel=0;daySel=0;view='edit';}
+  draw();return;}
+ const a=editing,[h,m]=a.time.split(':').map(Number);
+ if(move)editSel=(editSel+move+5)%5;
+ else if(k==='back'){rearm(a);editing=null;view='alarm';}
+ else if(editSel<2&&step){a.time=editSel?pad(h)+':'+pad((m+step+60)%60):pad((h+step+24)%24)+':'+pad(m);a.on=true;rearm(a);}
+ else if(editSel===2){if(step)daySel=(daySel+step+7)%7;else if(k==='ok'){const d=ORDER[daySel];a.days=a.days.includes(d)?a.days.filter(x=>x!==d):a.days.concat(d).sort();rearm(a);}}
+ else if(editSel===3&&(k==='ok'||step)){a.on=!a.on;rearm(a);}
+ else if(editSel===4&&k==='ok'){alarms.splice(alarms.indexOf(a),1);store();editing=null;alarmSel=0;view='alarm';}
+ draw();
+}
+// App 的返回鍵會呼叫這裡；回傳 false 代表沒有東西可以返回，App 照常離開
+window.TV_BACK=()=>{if(view==='none'&&!ringTimer)return false;press('back');return true;};
+const KEYS={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Enter:'ok',Escape:'back',Backspace:'back',GoBack:'back'};
+const CODES={38:'up',19:'up',40:'down',20:'down',37:'left',21:'left',39:'right',22:'right',13:'ok',23:'ok',27:'back',8:'back',4:'back',10009:'back'};
+addEventListener('keydown',e=>{const k=KEYS[e.key]||CODES[e.keyCode];if(!k)return;e.preventDefault();if(e.repeat&&(k==='ok'||k==='back'))return;press(k);});
 music();setInterval(music,5000);
 // 音樂卡住（超過 30 秒沒有往前播，例如網路斷一下）就換下一首重新載入
 let songAt=-1,stuck=0;
-setInterval(()=>{if(showing||bgm.currentTime!==songAt){songAt=bgm.currentTime;stuck=0;return;}if(++stuck>=6){stuck=0;nextSong();}},5000);
+setInterval(()=>{if(showing||ringTimer||bgm.currentTime!==songAt){songAt=bgm.currentTime;stuck=0;return;}if(++stuck>=6){stuck=0;nextSong();}},5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
 const ASSETS=['bg/day.jpg','bg/day_nosun.jpg','bg/night.jpg','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
 // 拿「正在跑的程式」和網站上的比，拿到舊快取也不會漏掉新版
@@ -496,7 +584,7 @@ async function latest(){
  if(code.indexOf('APP_READY')<0)return null;
  new Function(code);return code;}
 async function assetSizes(){return (await Promise.all(ASSETS.map(async a=>{const h=await fetch(a,{method:'HEAD',cache:'no-store'});if(!h.ok)throw 0;return h.headers.get('content-length');}))).join();}
-async function checkUpdate(){if(showing)return;try{
+async function checkUpdate(){if(showing||ringTimer||view!=='none')return;try{
  const sizes=await assetSizes();if(sizes0===null)sizes0=sizes;
  const code=await latest();
  if(code!==null&&(code!==SELF||sizes!==sizes0))location.reload();
