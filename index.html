@@ -95,9 +95,108 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
  thunder:[['stormcloud',1],['fog',.3],['lightning',1],['heavy',1]],
  typhoon:[['stormcloud',1],['fog',.45],['typhoon',1]],
  hail:[['stormcloud',.9],['fog',.2],['medium',1],['hail',1]]};
+ // TV-Web 1.2.0 · Weather-driven clouds and their shadows.
+ function createAtmosphere() {
+  if (new URLSearchParams(location.search).get('sky') === '0') return null;
+  const canvas = document.createElement('canvas');
+  const width = canvas.width = 384, height = canvas.height = 216;
+  canvas.id = 'atmosphere';
+  canvas.className = 'l';
+  canvas.style.pointerEvents = 'none';
+  const ctx = canvas.getContext('2d', {alpha:true});
+  if (!ctx) return null;
+  const frame = ctx.createImageData(width, height);
+  // Coordinates from the shared waterfront skyline. Leave clearance for the bridge and tower.
+  const skyline = [0,246, 55,233, 90,214, 160,216, 240,237, 290,254,
+    355,233, 453,207, 482,190, 505,198, 585,237, 624,250, 631,230, 639,100, 670,100, 681,250, 727,246, 790,260, 891,248,
+    960,212, 992,193, 1030,189, 1060,220, 1110,221, 1160,229, 1219,246, 1220,246];
+  const skyLimit = new Float32Array(width);
+  for (let x = 0, i = 0; x < width; x++) {
+   const p = (x + .5) * 1220 / width;
+   while (p > skyline[i+2]) i += 2;
+   skyLimit[x] = (skyline[i+1] + (skyline[i+3]-skyline[i+1]) *
+     (p-skyline[i])/(skyline[i+2]-skyline[i])) / 686.25;
+  }
+  const texture = new Float32Array(64 * 64);
+  let seed = 92421;
+  for (let i = 0; i < texture.length; i++) {
+   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+   texture[i] = seed / 4294967296;
+  }
+  const clamp = x => Math.max(0,Math.min(1,x));
+  const mix = (a,b,t) => a+(b-a)*t;
+  function noise(x,y) {
+   const ix = Math.floor(x), iy = Math.floor(y);
+   let u = x-ix, v = y-iy;
+   u = u*u*(3-2*u);
+   v = v*v*(3-2*v);
+   const a = (iy&63)*64, b = ((iy+1)&63)*64;
+   return mix(mix(texture[a+(ix&63)],texture[a+((ix+1)&63)],u),
+              mix(texture[b+(ix&63)],texture[b+((ix+1)&63)],u),v);
+  }
+  function cloud(x,y) {
+   return .61*noise(x,y) + .25*noise(2*x+17,2*y+21) +
+     .10*noise(4*x-9,4*y) + .04*noise(8*x,8*y+16);
+  }
+  let previous = -Infinity, travel = 0, coverage = null;
+  function update(now, weather, minute, rise, set, wind, paused) {
+   canvas.style.visibility = paused ? 'hidden' : 'visible';
+   if (paused || now-previous < 180) return;
+   const delta = Math.min((now-previous)/1000,.4);
+   previous = now;
+   travel += delta*(.015 + Math.min(65,Math.max(0,Number(wind)||0))*.0013);
+   const wet = Boolean(W[weather][1]);
+   const target = wet ? (weather==='fog' ? .46 : .39) : (weather==='partly' ? .54 : .63);
+   coverage = coverage === null ? target : mix(coverage,target,1-Math.exp(-delta*.4));
+   const twilight = clamp(1-Math.min(Math.abs(minute-rise),Math.abs(minute-set))/45);
+   const dark = clamp((minute-set+9)/25) * clamp((minute-rise)/30)
+     + clamp((rise-minute+10)/22);
+   const sun = clamp((minute-rise)/40)*clamp((set-minute)/40);
+   const shadowStrength = sun * (wet ? .28 : 1) * .27;
+   const pixels = frame.data;
+   for (let row = 0; row < height; row++) {
+    const y = (row+.5)/height;
+    for (let col = 0; col < width; col++) {
+     const x = (col+.5)/width, i = 4*(row*width+col);
+     const horizon = skyLimit[col];
+     if (y < horizon) {
+      const edge = clamp((horizon-y)*70);
+      const perspective = 1 + 1.6*y;
+      const u = (x-.5)*6*perspective + 4-travel;
+      const v = 13*y + 13*y*y;
+      const f = cloud(u,v);
+      const wisps = noise(u*1.75-travel*.48+7,v*2.7+9);
+      const alpha = clamp((f+.075*(wisps-.5)-coverage)*7)*edge;
+      const light = clamp(.65+(f-noise(u-.16,v-.13))*1.7);
+      const warmth = twilight*(wet?.30:1);
+      pixels[i] = mix(mix(165,254,light)+warmth*11,46+40*light,dark)*(wet?.74:1);
+      pixels[i+1] = mix(mix(181,253,light)-warmth*13,54+40*light,dark)*(wet?.80:1);
+      pixels[i+2] = mix(mix(207,254,light)-warmth*34,75+44*light,dark)*(wet?.86:1);
+      pixels[i+3] = 255*alpha*(wet?.91:.84)*(1-.42*dark);
+     } else if (shadowStrength > 0) {
+      // The projection shares the sky's cloud field and wind offset.
+      const u = (x-.5)*7.8 + 4-travel + .68*Math.cos(Math.PI*clamp((minute-rise)/(set-rise)));
+      const v = 1.6 + (y-.32)*3.1;
+      const shade = clamp((cloud(u,v)-coverage+.06)*5) * clamp((y-horizon)*18);
+      pixels[i] = 15; pixels[i+1] = 27; pixels[i+2] = 45;
+      pixels[i+3] = 255*shadowStrength*shade;
+     } else {
+      pixels[i+3] = 0;
+     }
+    }
+   }
+   ctx.putImageData(frame,0,0);
+  }
+  const tint = $('tint');
+  tint.parentNode.insertBefore(canvas,tint);
+  return {update,canvas};
+ }
+
+let activeAtmosphere=null;
+try{activeAtmosphere=createAtmosphere();}catch(e){}
 let cur='',boltAt=0;
 function effects(late){
- if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='tv/fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
+ if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='tv/fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
  const b=$('fx_lightning');if(!b)return;
  if(late){b.style.display='none';return;}
  // 雷雨：每次只閃一輪，間隔至少 30 秒
@@ -119,6 +218,14 @@ function scene(m){
  const near=t=>Math.max(0,1-Math.abs(m-t)/40),g=night?0:Math.max(near(rise),near(set))*(wet?.35:1);
  $('tint').style.background=wx==='hot'&&m>360&&m<1020?'radial-gradient(ellipse at 8% 0%,rgba(255,235,180,.45),transparent 55%)':'radial-gradient(ellipse at '+(m<720?85:20)+'% 40%,rgba(255,148,66,'+(.5*g).toFixed(2)+'),transparent 67%)';
  $('off').style.opacity=late?1:0;
+ if(activeAtmosphere){
+  try{
+   activeAtmosphere.update(performance.now(),wx,m,rise,set,data?.current?.wind_speed_10m,
+     late||showing||curtain||document.hidden);
+  }catch(e){
+   activeAtmosphere.canvas.remove();activeAtmosphere=null;cur='';
+  }
+ }
  effects(late);
 }
 let hudT=0,last2=0;
@@ -224,5 +331,129 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('start'
 let idle;function wake(){$('bar').classList.remove('hide');document.body.style.cursor='';clearTimeout(idle);idle=setTimeout(()=>{$('bar').classList.add('hide');document.body.style.cursor='none';},4000);}
 addEventListener('mousemove',wake);addEventListener('touchstart',wake);wake();
 draw();setInterval(check,1000);
+
+// TV-Web 1.1.0 | Bay water. Independent of weather polling and show playback.
+;(function bayWater(){
+ if(/[?&]water=0(?:&|$)/.test(location.search))return;
+ const day=$('day'),night=$('night'),c=document.createElement('canvas');
+ c.id='bayWater';c.className='l';c.width=1280;c.height=720;c.style.pointerEvents='none';
+ let gl,program,stopped=false,previous=0,elapsed=0,delay=67,slow=0;
+ function stop(e){stopped=true;c.remove();console.warn('Bay water disabled',e);}
+ c.addEventListener('webglcontextlost',stop);
+ function shader(type,source){
+  const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+  gl.attachShader(program,s);gl.deleteShader(s);
+ }
+ function init(){
+  gl=c.getContext('webgl',{alpha:true,antialias:false,depth:false,stencil:false,premultipliedAlpha:false,powerPreference:'low-power'});
+  if(!gl)throw Error('WebGL unavailable');
+  program=gl.createProgram();
+  shader(gl.VERTEX_SHADER,'attribute vec2 pos;void main(){gl_Position=vec4(pos,0.,1.);}');
+  shader(gl.FRAGMENT_SHADER,`
+ precision highp float;
+ uniform sampler2D baseD,baseN,coast,grain;
+ uniform float time,dusk,bright,wet;
+ float n(vec2 p){return texture2D(grain,p/128.).r;}
+ vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
+ void main(){
+  vec2 uv=vec2(gl_FragCoord.x,720.-gl_FragCoord.y)/vec2(1280.,720.);
+  vec2 p=uv*vec2(1220.,686.25);
+  float x=p.x,y=p.y,t=time;
+  vec3 lim=texture2D(coast,vec2(uv.x,.5)).rgb*400.+320.;
+  float d=(lim.y-y)*(.88-.42*smoothstep(944.,1108.,x));
+  float mask=smoothstep(0.,7.,min(y-lim.x,lim.z-y))*smoothstep(-2.,8.,d);
+  if(mask<=.001){gl_FragColor=vec4(0.);return;}
+  float s=clamp((y-341.)/344.,0.,1.);
+  vec2 q=vec2((x-620.)/(7.+13.*s),log(1.+5.*s)*134.);
+  float a=n(q*vec2(1.2,1.65)+vec2(.56,-1.07)*t);
+  float b=n(q*vec2(2.8,3.3)+vec2(-1.2,1.94)*t);
+  float v=n(q*vec2(.67,.76)+vec2(.34,.74)*t);
+  float w=.86*(a-.5)+.56*(b-.5)+.78*(v-.5);
+  float sparkle=smoothstep(.41,.78,w+.26*(n(p*vec2(.42,1.7)-t)-.5));
+  vec2 shift=vec2(w*5.,(a-v)*2.6)*(.28+s)*mask/vec2(1220.,686.25);
+  vec3 dayCol=texture2D(baseD,uv+shift*.65).rgb*(1.+w*.27);
+  dayCol+=vec3(1.,.96,.85)*sparkle*.48*(1.-wet)*(1.-smoothstep(20.,240.,abs(x-460.-80.*s)));
+  vec3 nightCol=texture2D(baseN,uv+shift).rgb*(.94+w*.68+sparkle*.46);
+  if(x>660.&&y>400.&&d<36.){
+   float k=.26+s;
+   float phase=t*1.39+x*.026+n(p*.04+t*.17);
+   float edge=d+(n(p*.064+t*.18)-.5)*6.+sin(phase)*4.8*k;
+   float line=1.-smoothstep(0.,6.*k,abs(edge-8.*k));
+   float foam=line*(.53+.34*cos(phase))*smoothstep(.13,.78,n(p*vec2(.32,.54)+vec2(.3,1.)*t))*smoothstep(400.,465.,y);
+   dayCol=mix(dayCol,vec3(.96,.99,1.),foam);
+   nightCol+=vec3(.42,.43,.48)*foam;
+  }
+  vec3 color=mix(tone(dayCol,1.-.4*wet)*bright,tone(nightCol,1.-.3*wet)*(1.-.18*wet),dusk);
+  gl_FragColor=vec4(color,mask*.81);
+ }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const pos=gl.getAttribLocation(program,'pos');gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+  function texture(i,name,w,h,bytes){
+   gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+   for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,i===3?gl.REPEAT:gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+   if(bytes)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+   gl.uniform1i(gl.getUniformLocation(program,name),i);
+  }
+  texture(0,'baseD');texture(1,'baseN');
+  // Shoreline control points in the 1220-wide reference image.
+  const curves=[
+   [0,465,124,448,309,435,398,426,402,351,797,349,910,354,990,366,1042,381,1109,423,1220,500],
+   [0,720,682,692,760,665,813,639,875,607,947,577,984,540,1023,514,1064,482,1090,458,1103,435,1108,422,1111,422,1115,341,1220,320],
+   [0,563,56,573,82,591,83,625,109,629,142,622,186,640,190,650,203,657,205,690,240,720,1220,720]
+  ];
+  const lut=new Uint8Array(1220*4);
+  curves.forEach((points,j)=>{
+   for(let x=0,i=0;x<1220;x++){
+    while(x>points[i+2])i+=2;
+    const y=points[i+1]+(points[i+3]-points[i+1])*(x-points[i])/(points[i+2]-points[i]);
+    lut[4*x+j]=Math.round((y-320)*255/400);
+   }
+  });
+  texture(2,'coast',1220,1,lut);
+  const noise=new Uint8Array(128*128*4);
+  for(let i=0;i<noise.length;i+=4)noise[i]=Math.random()*256;
+  texture(3,'grain',128,128,noise);
+  gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
+  $('tint').parentNode.insertBefore(c,activeAtmosphere?.canvas||$('tint'));
+ }
+ const loaded=[];
+ function upload(img,i){
+  if(loaded[i]===img.src)return;
+  const tmp=document.createElement('canvas');tmp.width=c.width;tmp.height=c.height;
+  tmp.getContext('2d').drawImage(img,0,0,tmp.width,tmp.height);
+  gl.activeTexture(gl.TEXTURE0+i);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,tmp);
+  tmp.width=tmp.height=1;loaded[i]=img.src;
+  if(gl.getError()!==gl.NO_ERROR)throw Error('Texture upload failed');
+ }
+ function uniform(name,value){gl.uniform1f(gl.getUniformLocation(program,name),value);}
+ function frame(now){
+  if(stopped)return;
+  try{
+   if(document.hidden||curtain||showing||$('off').style.opacity==='1'||![day,night].every(img=>img.complete&&img.naturalWidth)){
+    c.style.visibility='hidden';previous=0;setTimeout(schedule,750);return;
+   }
+   if(!gl)init();
+   upload(day,0);upload(night,1);
+   if(previous){
+    const dt=now-previous;elapsed+=Math.min(200,dt)*.001;
+    slow=dt>115?slow+1:0;if(slow>=12)delay=125;
+   }
+   previous=now;
+   uniform('time',elapsed);uniform('dusk',Number(getComputedStyle(night).opacity));
+   uniform('bright',parseFloat(day.style.filter.split('(')[1])||1);uniform('wet',W[wx][1]);
+   gl.drawArrays(gl.TRIANGLES,0,3);c.style.visibility='visible';
+   setTimeout(schedule,delay);
+  }catch(e){stop(e);}
+ }
+ function schedule(){if(!stopped)requestAnimationFrame(frame);}
+ schedule();
+})();
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body></html>
