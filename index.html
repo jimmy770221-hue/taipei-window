@@ -192,6 +192,61 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
 
 let activeAtmosphere=null;
 try{activeAtmosphere=createAtmosphere();}catch(e){}
+
+// TV-Web 1.3.0 · Night windows synchronized with the existing water reflections.
+function createCityLights(){
+ if(new URLSearchParams(location.search).get('city')==='0')return null;
+ const canvas=document.createElement('canvas');
+ canvas.id='cityLights';canvas.width=800;canvas.height=450;
+ canvas.className='l';canvas.style.pointerEvents='none';canvas.style.visibility='hidden';
+ const context=canvas.getContext('2d');
+ if(!context)return null;
+ // Four groups of already lit buildings, measured on the 800×450 night image.
+ // Keep reflection centers in sync with the four bands in the water shader.
+ const groups=[
+  {period:79,offset:2,windows:[[322,194],[324,198],[323,202],[328,203]]},
+  {period:113,offset:28,windows:[[399,184],[402,189],[399,195],[400,202]]},
+  {period:97,offset:54,windows:[[477,174],[479,180],[476,185],[478,193]]},
+  {period:131,offset:81,windows:[[672,199],[670,204],[674,209],[669,212]]}
+ ];
+ const bands=new Float32Array(4);
+ let last=-Infinity;
+ const above=activeAtmosphere?.canvas||$('tint');
+ above.parentNode.insertBefore(canvas,above);
+ function update(now,paused){
+  if(paused){
+   canvas.style.visibility='hidden';bands.fill(0);last=-Infinity;return;
+  }
+  if(now-last<350)return;
+  last=now;
+  const night=Number(getComputedStyle($('night')).opacity);
+  if(night<.005){canvas.style.visibility='hidden';bands.fill(0);return;}
+  const weatherDim=W[wx][1] ? .68 : 1;
+  context.clearRect(0,0,800,450);
+  const seconds=now/1000;
+  groups.forEach(({period,offset,windows},index)=>{
+   let sum=0;
+   windows.forEach(([x,y],windowIndex)=>{
+    const phase=((seconds+offset+windowIndex*13)%(period+windowIndex*7))/(period+windowIndex*7);
+    const fade=Math.max(0,Math.min(1,(phase-.13)*15,(.65-phase)*15));
+    const amount=fade*fade*(3-2*fade);
+    sum+=amount;
+    if(!amount)return;
+    const alpha=amount*night*weatherDim;
+    context.fillStyle='rgba(255,210,136,'+(.09*alpha)+')';
+    context.fillRect(x-1.1,y-1,2.2,2);
+    context.fillStyle='rgba(255,231,181,'+(.36*alpha)+')';
+    context.fillRect(x-.4,y-.4,.8,.8);
+   });
+   bands[index]=sum/windows.length * weatherDim;
+  });
+  canvas.style.visibility='visible';
+ }
+ return {update,bands,canvas};
+}
+let cityLights=null;
+try{cityLights=createCityLights();}catch(e){}
+
 let cur='',boltAt=0;
 function effects(late){
  if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='tv/fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
@@ -223,6 +278,10 @@ function scene(m){
   }catch(e){
    activeAtmosphere.canvas.remove();activeAtmosphere=null;cur='';
   }
+ }
+ if(cityLights){
+  try{cityLights.update(performance.now(),late||showing||curtain||document.hidden);}
+  catch(e){cityLights.canvas.remove();cityLights=null;}
  }
  effects(late);
 }
@@ -352,6 +411,7 @@ draw();setInterval(check,1000);
  precision highp float;
  uniform sampler2D baseD,baseN,coast,grain;
  uniform float time,dusk,bright,wet;
+ uniform vec4 cityBands;
  float n(vec2 p){return texture2D(grain,p/128.).r;}
  vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
  void main(){
@@ -373,6 +433,10 @@ draw();setInterval(check,1000);
   vec3 dayCol=texture2D(baseD,uv+shift*.65).rgb*(1.+w*.27);
   dayCol+=vec3(1.,.96,.85)*sparkle*.48*(1.-wet)*(1.-smoothstep(20.,240.,abs(x-460.-80.*s)));
   vec3 nightCol=texture2D(baseN,uv+shift).rgb*(.94+w*.68+sparkle*.46);
+  // Each light group affects its own existing reflection, fading toward the foreground.
+  vec4 distanceToLights=abs((uv.x+shift.x)*800.-vec4(323.,400.,478.,672.));
+  vec4 reflectedLights=1.-smoothstep(vec4(1.),vec4(9.,7.,7.,8.),distanceToLights);
+  nightCol*=1.+dot(reflectedLights,cityBands)*.12*(1.-.53*smoothstep(.42,1.,uv.y));
   if(x>660.&&y>400.&&d<36.){
    float k=.26+s;
    float phase=t*1.39+x*.026+n(p*.04+t*.17);
@@ -418,7 +482,7 @@ draw();setInterval(check,1000);
   for(let i=0;i<noise.length;i+=4)noise[i]=Math.random()*256;
   texture(3,'grain',128,128,noise);
   gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
-  $('tint').parentNode.insertBefore(c,activeAtmosphere?.canvas||$('tint'));
+  $('tint').parentNode.insertBefore(c,cityLights?.canvas||activeAtmosphere?.canvas||$('tint'));
  }
  const loaded=[];
  function upload(img,i){
@@ -445,6 +509,8 @@ draw();setInterval(check,1000);
    }
    previous=now;
    uniform('time',elapsed);uniform('dusk',Number(getComputedStyle(night).opacity));
+   const bands=cityLights?.bands;
+   gl.uniform4f(gl.getUniformLocation(program,'cityBands'),bands?.[0]||0,bands?.[1]||0,bands?.[2]||0,bands?.[3]||0);
    uniform('bright',parseFloat(day.style.filter.split('(')[1])||1);uniform('wet',W[wx][1]);
    gl.drawArrays(gl.TRIANGLES,0,3);c.style.visibility='visible';
    setTimeout(schedule,delay);
