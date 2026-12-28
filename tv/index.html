@@ -525,6 +525,16 @@ function skyProjection(body){
  if(Math.cos(bearing)<=.05)return null;
  return {x:.5+Math.tan(bearing)*.61,y:.44-Math.tan(altitude)*1.15/Math.cos(bearing),alt:body.altitude};
 }
+// TV-Web / 電腦版 2.3.1 · 月亮只要在台北地平線上就排進畫面天空：依時角由左（剛升起）移到右（快落下），高度決定高低。位置為畫面配置，不是真實方位。
+function moonInWindow(astro,time,observer){
+ const eq=astro.Equator(astro.Body.Moon,time,observer,true,true),alt=astro.Horizon(time,observer,eq.ra,eq.dec,'normal').altitude;
+ if(alt<=0)return null;
+ const ha=((astro.SiderealTime(time)+121.59/15-eq.ra)%24+36)%24-12;
+ const half=Math.acos(Math.max(-1,Math.min(1,-Math.tan(25.08*radians)*Math.tan(eq.dec*radians))))/radians/15;
+ const p=Math.max(-1,Math.min(1,ha/half));
+ // 左上角留給時鐘；高度固定在山頭與 101 天線之上
+ return {x:.62+.28*p,y:.115-.06*Math.min(1,alt/70),alt};
+}
 function projectSky(minute){
  const now=new Date(),taipei=new Date(now.getTime()+8*3600e3);
  let time=now;
@@ -541,7 +551,7 @@ function projectSky(minute){
    return skyProjection(astro.Horizon(time,observer,eq.ra,eq.dec,'normal'));
   };
   const phase=astro.MoonPhase(time)*radians;
-  skyPositions={sun:position(astro.Body.Sun),moon:position(astro.Body.Moon),phase};
+  skyPositions={sun:position(astro.Body.Sun),moon:moonInWindow(astro,time,observer),phase};
  }catch(e){skyPositions=null;}
  return skyPositions;
 }
