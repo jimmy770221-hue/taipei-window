@@ -95,7 +95,7 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
  thunder:[['stormcloud',1],['fog',.3],['lightning',1],['heavy',1]],
  typhoon:[['stormcloud',1],['fog',.45],['typhoon',1]],
  hail:[['stormcloud',.9],['fog',.2],['medium',1],['hail',1]]};
- // TV-Web 1.2.1 · Weather-driven clouds and their shadows. 雲可遮住高樓與山頂，往低處漸淡。
+ // TV-Web 1.2.2 · Weather-driven clouds and their shadows. 雲可遮住高樓與山頂，往低處漸淡。
  function createAtmosphere() {
   if (new URLSearchParams(location.search).get('sky') === '0') return null;
   const canvas = document.createElement('canvas');
@@ -106,17 +106,6 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
   const ctx = canvas.getContext('2d', {alpha:true});
   if (!ctx) return null;
   const frame = ctx.createImageData(width, height);
-  // Coordinates from the shared waterfront skyline; used for ground shadows.
-  const skyline = [0,246, 55,233, 90,214, 160,216, 240,237, 290,254,
-    355,233, 453,207, 482,190, 505,198, 585,237, 624,250, 631,230, 639,100, 670,100, 681,250, 727,246, 790,260, 891,248,
-    960,212, 992,193, 1030,189, 1060,220, 1110,221, 1160,229, 1219,246, 1220,246];
-  const skyLimit = new Float32Array(width);
-  for (let x = 0, i = 0; x < width; x++) {
-   const p = (x + .5) * 1220 / width;
-   while (p > skyline[i+2]) i += 2;
-   skyLimit[x] = (skyline[i+1] + (skyline[i+3]-skyline[i+1]) *
-     (p-skyline[i])/(skyline[i+2]-skyline[i])) / 686.25;
-  }
   const texture = new Float32Array(64 * 64);
   let seed = 92421;
   for (let i = 0; i < texture.length; i++) {
@@ -158,14 +147,14 @@ const FX={clear:[['cloud',.35]],hot:[['cloud',.25]],partly:[['cloud',.7]],cloud:
     const y = (row+.5)/height;
     for (let col = 0; col < width; col++) {
      const x = (col+.5)/width, i = 4*(row*width+col);
-     const horizon = skyLimit[col];
-     // 地面雲影（山脊線以下）
+     // 地面雲影：只落在市區與海面（參考高度 260 以下漸入），不沿建築輪廓裁切，避免天空出現方框
      let under = 0;
-     if (y >= horizon && shadowStrength > 0) {
+     const low = clamp((y*686.25-260)/60);
+     if (low > 0 && shadowStrength > 0) {
       // The projection shares the sky's cloud field and wind offset.
       const u = (x-.5)*7.8 + 4-travel + .68*Math.cos(Math.PI*clamp((minute-rise)/(set-rise)));
       const v = 1.6 + (y-.32)*3.1;
-      under = shadowStrength * clamp((cloud(u,v)-coverage+.06)*5) * clamp((y-horizon)*18);
+      under = shadowStrength * clamp((cloud(u,v)-coverage+.06)*5) * low;
      }
      // 雲層：參考高度 200 以上完整，290 以下消失，中間漸淡（蓋得住 101 上段與山頂）
      let high = clamp((290 - y*686.25)/90);
