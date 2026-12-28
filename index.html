@@ -31,7 +31,10 @@ background:#000}
 <div id="show"><video class="l" id="showA" playsinline preload="auto"></video><video class="l" id="showB" playsinline preload="auto"></video></div>
 <div id="hud"><div id="date"></div><div id="clock"></div><div id="wx"></div><div id="temps"></div></div>
 <style>
-#bar{position:fixed;right:2vw;bottom:3vh;display:flex;gap:8px;transition:opacity .6s}
+#bar{position:fixed;right:2vw;bottom:3vh;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;max-width:96vw;z-index:4;transition:opacity .6s}
+#bar label{display:flex;align-items:center;gap:8px;background:rgba(30,24,20,.82);border:1px solid #6b5443;border-radius:999px;padding:7px 14px;font-size:15px}
+#bar input[type=range]{width:110px;accent-color:#e59a55;cursor:pointer}#bar output{display:inline-block;min-width:3.2em;text-align:right}
+#dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}
 #bar.hide{opacity:0;pointer-events:none}
 button{background:rgba(30,24,20,.82);color:#eee3d6;border:1px solid #6b5443;border-radius:999px;padding:9px 16px;font-size:15px;cursor:pointer}
 button.pri{background:#b26b32;border-color:#e59a55;color:#fff}
@@ -45,7 +48,8 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 #days button{padding:6px 10px}
 #ringTime{font-size:64px;font-weight:200}
 </style>
-<div id="bar"><button id="curtainBtn">拉上窗簾</button><button id="alarmBtn">鬧鐘</button>
+<div id="dim"></div>
+<div id="bar"><label>音量<input type="range" id="volRange" min="0" max="100" step="5"><output id="volText"></output></label><label>亮度<input type="range" id="brightRange" min="10" max="100" step="5"><output id="brightText"></output></label><button id="curtainBtn">拉上窗簾</button><button id="alarmBtn">鬧鐘</button>
 <button id="remoteBtn">遙控</button><button id="fullBtn">全螢幕（F）</button></div>
 <div class="mask" id="start"><div class="box"><p>按一下開始播放畫面和音樂</p><button class="pri" id="startBtn">開始</button></div></div>
 <div class="mask" id="panel" hidden><div class="box">
@@ -525,6 +529,14 @@ draw();setInterval(check,1000);
 const PREVIEW=/[?&]preview=1(?:&|$)/.test(location.search);
 let remote=null,remoteCode='',remoteUp=false,remoteGen=0;
 try{const v=parseFloat(localStorage.getItem('volume'));if(v>=0&&v<=1)bgm.volume=v;}catch(e){}
+// 電腦版 1.7.0 · 按鈕列的音量與畫面亮度（亮度是網頁遮罩，不是螢幕本身的亮度）
+function showVolume(){const p=bgm.muted?0:Math.round(bgm.volume*100);$('volRange').value=p;$('volText').textContent=p+'%';}
+$('volRange').oninput=e=>{const v=e.target.value/100;bgm.volume=v;bgm.muted=false;try{localStorage.setItem('volume',v);}catch(x){}showVolume();report();wake();};
+bgm.addEventListener('volumechange',showVolume);showVolume();
+function setBright(v){v=Math.min(100,Math.max(10,v));$('brightRange').value=v;$('brightText').textContent=v+'%';$('dim').style.opacity=(100-v)/100;}
+let bright=100;try{const v=+localStorage.getItem('brightness');if(v>=10&&v<=100&&!PREVIEW)bright=v;}catch(e){}
+setBright(bright);
+$('brightRange').oninput=e=>{setBright(+e.target.value);try{localStorage.setItem('brightness',e.target.value);}catch(x){}wake();};
 const remoteState=()=>({curtain,volume:bgm.volume,muted:bgm.muted,started:$('start').hidden,showing,ringing:!!ringTimer});
 const report=()=>{if(remote)remote.send({state:remoteState()});};
 function command(m){
