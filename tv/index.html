@@ -9,11 +9,11 @@
 /* 雲和霧：同一張圖左右接起來慢慢往右移，兩層速度不同（約 61 與 97 分鐘移完一個畫面寬），雲形會自然慢慢變化 */
 .drift{overflow:hidden}.drift img{position:absolute;top:0;width:100vw;height:100vh;animation:drift 3686s linear infinite}
 @keyframes drift{from{transform:translateX(0)}to{transform:translateX(100vw)}}
-/* 遮光窗簾：兩片純黑 */
+/* 遮光窗簾：素色黑布兩片，用漸層畫出布摺，亮度約 3% */
 #curtain{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;visibility:hidden;transition:visibility 0s 2.6s}
 #curtain.closed{visibility:visible;transition:none}
 #curtain i{position:absolute;top:0;height:100%;width:50.3vw;transition:transform 2.5s ease-in-out;
-background:#000}
+background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0,0,0,.25)),repeating-linear-gradient(90deg,#060606 0,#0b0b0b 1.6vw,#0e0e0e 2.3vw,#080808 3.4vw,#020202 4.6vw,#060606 5.6vw)}
 #curtain i:first-child{left:0;transform:translateX(-101%)}#curtain i:last-child{right:0;transform:translateX(101%)}
 #curtain.closed i{transform:translateX(0)}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
@@ -445,7 +445,7 @@ function newYear(){
  if(s>=0&&(!showing||manual)&&played!==y&&canShow()){played=y;manual=false;startShow(s);}else if(s<0&&showing&&!manual)endShow();
 }
 setInterval(newYear,500);
-// 窗簾純黑
+// 窗簾亮度 3%（看得到布摺）
 // 遮光窗簾：記住開關狀態，自動更新重新載入後也維持
 let curtain=false;try{curtain=localStorage.getItem('curtain')==='1';}catch(e){}
 function setCurtain(v){curtain=v;try{localStorage.setItem('curtain',v?'1':'0');}catch(e){}
