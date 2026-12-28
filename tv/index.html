@@ -37,14 +37,32 @@ const API='https://api.open-meteo.com/v1/forecast?latitude=25.08&longitude=121.5
 function classify(d){const c=d.current,k=c.weather_code,h=d.hourly;
  if(c.wind_speed_10m>=62||c.wind_gusts_10m>=90)return 'typhoon';
  if(k===96||k===99)return 'hail';if(k>=95)return 'thunder';
- if(k>=51){const p=h?h.precipitation.filter((v,i)=>h.time[i]<=c.time).slice(-24):[],sum=n=>p.slice(-n).reduce((a,v)=>a+(v||0),0),r1=sum(1),r3=sum(3),r24=sum(24);
+ if(k>=51){const p=h?h.precipitation.filter((v,i)=>h.time[i]<=c.time).slice(-24):[],sum=n=>p.slice(-n).reduce((a,v)=>a+(v||0),0),q=d.cwaRain,r1=q?q.h1:sum(1),r3=q?q.h3:sum(3),r24=q?q.h24:sum(24);
   if(r24>=500)return 'torrent3';if(r3>=200||r24>=350)return 'torrent2';if(r3>=100||r24>=200)return 'torrent';if(r1>=40||r24>=80)return 'pour';
   return [63,65,66,67,81,82].includes(k)?'rain':'drizzle';}
  if(k===45||k===48)return 'fog';if(k===3)return 'cloud';
  if(c.temperature_2m>=36)return 'hot';return k===2?'partly':'clear';}
 function apply(d){data=d;wx=classify(d);}
 try{const s=JSON.parse(localStorage.getItem('wx'));if(s&&Date.now()-s.at<6*3600e3)apply(s.d),data.at=s.at;}catch(e){}
-async function refresh(){try{const r=await fetch(API,{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json();apply(d);data.at=Date.now();try{localStorage.setItem('wx',JSON.stringify({at:data.at,d}));}catch(e){}setTimeout(refresh,15*60e3);}catch(e){setTimeout(refresh,60e3);}}
+// TV-Web 1.4.0 / 電腦版 1.6.0 · 中央氣象署內湖觀測（經自己的中繼站，授權碼不在網頁裡）；抓不到時沿用上面的 Open-Meteo
+const RELAY='https://taipei-weather.jimmy770221.workers.dev/';
+function withCwa(d,w){const o=w&&w.ok&&w.obs;
+ if(!o||o.temp===null||!(Date.now()-Date.parse(o.time)<2*3600e3))return d;
+ const c={...(d&&d.current),temperature_2m:o.temp},r=w.rain&&Date.now()-Date.parse(w.rain.time)<2*3600e3?w.rain:null,t=(w.forecast&&w.forecast.weather)||'';
+ if(o.wind!==null)c.wind_speed_10m=o.wind*3.6;
+ if(o.gust!==null)c.wind_gusts_10m=o.gust*3.6;
+ if(o.humidity!==null&&o.wind!==null){const e=o.humidity/100*6.105*Math.exp(17.27*o.temp/(237.7+o.temp));c.apparent_temperature=1.04*o.temp+.2*e-.65*o.wind-2.7;}
+ else if(c.apparent_temperature===undefined)c.apparent_temperature=o.temp;
+ // 有沒有下雨看雨量站；沒下雨時的晴／多雲／陰看內湖區預報
+ if(r&&(r.m10>0||r.h1>=1))c.weather_code=/雷/.test(t)?95:r.h1>=2.5?63:61;
+ else if(t)c.weather_code=/霧/.test(t)?45:/陰/.test(t)?3:/多雲/.test(t)?2:/晴/.test(t)?0:3;
+ else if(c.weather_code===undefined||(r&&c.weather_code>=51))c.weather_code=3;
+ return {...d,current:c,cwaRain:r,warnings:w.warnings||[]};}
+async function getJson(url){const a=new AbortController(),t=setTimeout(()=>a.abort(),15e3);
+ try{const r=await fetch(url,{cache:'no-store',signal:a.signal});if(!r.ok)throw 0;return await r.json();}finally{clearTimeout(t);}}
+async function refresh(){const [m,w]=await Promise.all([API,RELAY].map(u=>getJson(u).catch(()=>null))),d=withCwa(m,w);
+ if(!d){setTimeout(refresh,60e3);return;}
+ apply(d);data.at=Date.now();try{localStorage.setItem('wx',JSON.stringify({at:data.at,d}));}catch(e){}setTimeout(refresh,d.cwaRain===undefined?2*60e3:10*60e3);}
 refresh();
 function taipeiMin(){const d=new Date(Date.now()+8*3600e3);return d.getUTCHours()*60+d.getUTCMinutes()+d.getUTCSeconds()/60;}
 const hm=(s,def)=>s?+s.slice(11,13)*60+ +s.slice(14,16):def;
@@ -269,7 +287,7 @@ function tick(now){
   const today=new Date(Date.now()+8*3600e3);document.getElementById('date').textContent=today.getUTCFullYear()+'年'+(today.getUTCMonth()+1)+'月'+today.getUTCDate()+'日';
   document.getElementById('clock').textContent=String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
   document.getElementById('wx').textContent=data?'內湖・'+W[wx][0]:'內湖・天氣連線中';
-  document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':''):'';
+  document.getElementById('temps').innerHTML=data?'室外 '+Math.round(data.current.temperature_2m)+'°　體感 '+Math.round(data.current.apparent_temperature)+'°'+(Date.now()-data.at>3600e3?'<br><small>天氣超過 1 小時沒更新</small>':'')+(data.warnings&&data.warnings.length?'<br><small>氣象署：'+data.warnings.join('、')+'</small>':''):'';
   h.style.opacity=late?0:1;h.style.transform='translate('+Math.sin(Date.now()/6e5)*8+'px,'+Math.cos(Date.now()/6e5)*8+'px)';}
 }
 requestAnimationFrame(tick);
