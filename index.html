@@ -20,7 +20,7 @@
 background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0,0,0,.25)),repeating-linear-gradient(90deg,#060606 0,#0b0b0b 1.6vw,#0e0e0e 2.3vw,#080808 3.4vw,#020202 4.6vw,#060606 5.6vw)}
 #curtain i:first-child{left:0;transform:translateX(-101%)}#curtain i:last-child{right:0;transform:translateX(101%)}
 #curtain.closed i{transform:translateX(0)}
-#clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style><script defer src="tv/astronomy-2.1.19.min.js"></script></head><body>
+#clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
 <audio id="bgm" src="https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2001%20Aria.mp3" preload="auto"></audio>
 <img class="l" id="day" src="tv/bg/day.jpg">
 <img class="l" id="night" src="tv/bg/night.jpg">
@@ -80,6 +80,7 @@ input[type=time]{font-size:22px;background:#0f0c0a;color:#eee3d6;border:1px soli
 <div class="mask" id="ring" hidden><div class="box"><div id="ringTime"></div><p id="ringText">鬧鐘響了</p><button class="pri" id="stopBtn">停止</button> <button id="snoozeBtn">10 分鐘後再響</button></div></div>
 <script src="link.js"></script>
 <script src="alarms.js?v=4"></script>
+<script src="tv/astronomy-2.1.19.min.js"></script>
 <script>
 const W={clear:['晴',0],hot:['高溫',0],partly:['多雲',0],cloud:['陰',1],fog:['霧',1],drizzle:['雨',1],rain:['雨',1],pour:['大雨',1],torrent:['豪雨',1],torrent2:['大豪雨',1],torrent3:['超大豪雨',1],thunder:['雷雨',1],hail:['冰雹',1],typhoon:['颱風級強風',1]};
 let wx='clear',minute=720,data=null,el=0,last=performance.now();
@@ -112,7 +113,7 @@ function withCwa(d,w){const o=w&&w.ok&&w.obs;
  else if(t)c.weather_code=/霧/.test(t)?45:/陰/.test(t)?3:/多雲/.test(t)?2:/晴/.test(t)?0:3;
  else if(c.weather_code===undefined||(r&&c.weather_code>=51))c.weather_code=3;
  return {...d,current:c,cwaRain:r,wxText:t,warnings:w.warnings||[]};}
-// TV-Web / 電腦版 2.2.0 · 天氣名稱照氣象署預報原文；雨量站測到下雨而預報沒寫雨、或達大雨以上等級時，顯示實際狀況
+// TV-Web 2.8.0 · 電腦版退回 2952cc3 的輕量畫面（流暢優先），功能沿用 2.7.0
 // TV-Web / 電腦版 2.3.0 · 月相名稱：當天（台北時間）遇到朔、上弦、望、下弦就顯示該名稱，與天文年曆的日期一致
 function moonName(){if(!window.Astronomy)return '';const day=864e5,t=Math.floor((Date.now()+8*3600e3)/day)*day-8*3600e3,
  q=ms=>Math.floor(Astronomy.MoonPhase(new Date(ms))/90),a=q(t),b=q(t+day);
@@ -271,7 +272,7 @@ function createCityLights(){
   }
   if(now-last<350)return;
   last=now;
-  const night=nightAmount();
+  const night=Number(getComputedStyle($('night')).opacity);
   if(night<.005){canvas.style.visibility='hidden';bands.fill(0);return;}
   const weatherDim=W[wx][1] ? .68 : 1;
   context.clearRect(0,0,800,450);
@@ -301,105 +302,8 @@ try{cityLights=createCityLights();}catch(e){}
 
 
 // Desktop preview 1.4.0 · Bridge traffic, a distant sailboat, and breaking surf.
-
-// TV-Web / Desktop 2.1.0 · Relit landmarks, near-shore motion, weather and ambient life.
-const naturalParams=new URLSearchParams(location.search);
-const naturalEnabled=naturalParams.get('nature')!=='0';
-function naturalAsset(name){return new URL('../natural/'+name,$('day').src).href;}
-let lightPlates=null,weatherRendered=false,stormFlash=-Infinity;
-function applyLightPlates(light,minute,rise,set,wet){
- if(!naturalEnabled||naturalParams.get('light')==='0')return;
- if(!lightPlates){
-  lightPlates=['dawn-light.webp','gold-light.webp'].map(name=>{
-   const image=new Image();image.className='l';image.style.opacity='0';
-   image.style.pointerEvents='none';image.alt='';image.src=naturalAsset(name);
-   const night=$('night');night.parentNode.insertBefore(image,night);
-   return image;
-  });
- }
- const dawn=blendLight([[rise-52,0],[rise-21,.46],[rise+10,.94],[rise+71,0]],minute);
- const gold=blendLight([[set-73,0],[set-22,.64],[set-5,1],[set+32,0]],minute);
- lightPlates.forEach((img,i)=>{
-  img.style.filter=$('day').style.filter;
-  img.style.opacity=img.complete&&img.naturalWidth?((i?gold:dawn)*(wet?.26:1)).toFixed(3):'0';
- });
-}
-const precipitation={drizzle:.18,rain:.39,pour:.63,torrent:.83,torrent2:.93,torrent3:1,thunder:.78,hail:.63,typhoon:1};
-const windForView=()=>Math.min(1.4,(Number(data?.current?.wind_speed_10m)||0)/65);
-function createWeatherDetail(){
- if(!naturalEnabled)return false;
- const canvas=document.createElement('canvas');
- canvas.id='weatherDetail';canvas.className='l';canvas.width=960;canvas.height=540;
- canvas.style.pointerEvents='none';canvas.setAttribute('aria-hidden','true');
- const ctx=canvas.getContext('2d');if(!ctx)return false;
- const curtainLayer=$('curtain');curtainLayer.parentNode.insertBefore(canvas,curtainLayer);
- let seed=48611;
- const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const drops=Array.from({length:220},()=>[next(),next(),next(),next()]);
- let rate=0,previous=0,fall=0;
- function animate(now){
-  try{
-   const paused=document.hidden||curtain||showing;
-   canvas.style.visibility=paused?'hidden':'visible';
-   const active=(precipitation[wx]||0);
-   const dt=previous?Math.min(.12,(now-previous)/1000):0;
-   previous=paused?0:now;
-   rate+=(active-rate)*Math.min(1,dt*2.7);
-   if(paused){schedule(420);return;}
-   const flashAge=(now-stormFlash)/1000;
-   if(rate<.008&&flashAge>1.0){ctx.clearRect(0,0,960,540);schedule(290);return;}
-   fall+=dt*(.25+.87*rate);
-   ctx.clearRect(0,0,960,540);
-   const gust=windForView(),night=nightAmount();
-   const angle=.10+gust*.46+rate*.09;
-   if(rate>.045){
-    ctx.fillStyle='rgba(131,155,170,'+((.016+.105*rate*rate)*(1.-night*.32))+')';
-    ctx.fillRect(0,162,960,378);
-   }
-   for(let layer=0;layer<3;layer++){
-    const n=Math.floor((.18+rate*.82)*(layer===0?100:layer===1?73:47));
-    const speed=.7+layer*.36,length=(2.8+layer*4.1)*(1+rate*.97);
-    ctx.strokeStyle='rgba(206,222,228,'+((.11+layer*.045)*rate*(1.-night*.17))+')';
-    ctx.lineWidth=.52+layer*.24;
-    ctx.beginPath();
-    for(let i=0;i<n;i++){
-     const [rx,ry,v,offset]=drops[i+(layer===0?0:layer===1?100:173)];
-     const y=((ry+fall*speed*(.73+.56*v))%1)*566-12;
-     const x=((rx+fall*angle*.11+offset*.08)%1)*986-13;
-     const extent=length*(.58+v*.82);
-     ctx.moveTo(x,y);ctx.lineTo(x+angle*extent,y+extent);
-    }
-    ctx.stroke();
-   }
-   if(wx==='hail'&&rate>.16){
-    ctx.fillStyle='rgba(230,236,238,'+(rate*.42)+')';
-    for(let i=0;i<26;i++){
-     const [x,y,v]=drops[i];
-     const h=((y+fall*(.94+.48*v))%1)*540;
-     ctx.fillRect(x*960+h*angle*.14,h,1+v,1.2+v*.9);
-    }
-   }
-   if(flashAge>=0&&flashAge<.92){
-    const light=.23*Math.exp(-flashAge*12)+.14*Math.exp(-Math.abs(flashAge-.21)*28);
-    const wash=ctx.createLinearGradient(0,190,0,540);
-    wash.addColorStop(0,'rgba(194,214,245,'+light+')');
-    wash.addColorStop(1,'rgba(161,200,230,'+(light*.37)+')');
-    ctx.fillStyle=wash;ctx.fillRect(0,0,960,540);
-   }
-   schedule(62);
-  }catch(e){
-   canvas.remove();weatherRendered=false;cur='';
-  }
- }
- function schedule(delay){setTimeout(()=>requestAnimationFrame(animate),delay);}
- schedule(0);
- return true;
-}
-try{weatherRendered=createWeatherDetail();}catch(e){}
-
 const sceneDetailsEnabled=new URLSearchParams(location.search).get('details')!=='0';
 const surfVersion=new URLSearchParams(location.search).get('surf');
-// TV-Web / 電腦版 2.7.0 · 岸邊浪花與潮汐停用，只留海面波動（電視卡頓，使用者要求）。網址加 ?shore=on 可看舊效果
 const shoreDetailLevel=sceneDetailsEnabled&&new URLSearchParams(location.search).get('shore')==='on'?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:surfVersion==='1.5.2'?3:4):0;
 function createHarbourMotion(){
  if(!sceneDetailsEnabled)return;
@@ -425,7 +329,7 @@ function createHarbourMotion(){
    const progress=(seconds*speed+offset)%1;
    const p=lane===0?progress:1-progress;
    const x=50+159*p,y=201.8-1.4*p+lane*.95;
-   const alpha=fade(p,.07)*(1.-coastalWeather*.34);
+   const alpha=fade(p,.07);
    ctx.globalAlpha=alpha*(1-night)*.72;
    ctx.fillStyle=color;ctx.fillRect(x-1.2,y-.37,2.4,.74);
    ctx.globalAlpha=alpha*night*.82;
@@ -434,7 +338,7 @@ function createHarbourMotion(){
   }
  }
  function drawSailboat(seconds,night){
-  if(night>=.72||coastalWeather>.60||!['clear','partly','hot','cloud'].includes(wx))return;
+  if(night>=.85||!['clear','partly','hot','cloud'].includes(wx))return;
   const p=((seconds+31)%248)/175;
   if(p>=1)return;
   const x=320+193*p;
@@ -443,7 +347,7 @@ function createHarbourMotion(){
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(size,size);
-  const alpha=fade(p,.09)*(1-night/.72)*(1.-coastalWeather*.45);
+  const alpha=fade(p,.09)*(1-night/.85)*(wx==='cloud'?.72:1);
   const wake=ctx.createLinearGradient(-15,0,0,0);
   wake.addColorStop(0,'rgba(171,203,212,0)');
   wake.addColorStop(.74,'rgba(180,214,224,.27)');
@@ -471,55 +375,20 @@ function createHarbourMotion(){
   ctx.fillStyle='#c3c6b9';ctx.fillRect(-2.15,-.43,4.55,.31);
   ctx.restore();
  }
-
- function drawLife(seconds,night){
-  if(!naturalEnabled||night>.28||coastalWeather>.40||W[wx][1])return;
-  const pass=(seconds+6)%92;
-  if(pass<17){
-   const f=pass/17,opacity=fade(f,.12)*.55*(1-night);
-   for(let i=0;i<2;i++){
-    const x=133+139*f-i*8,y=146+6*Math.sin(f*3)+i*2.7;
-    const wing=(Math.sin(seconds*6+i*1.4)*.45+.25);
-    ctx.globalAlpha=opacity*(i?.72:1);ctx.strokeStyle='#425866';ctx.lineWidth=.37;
-    ctx.beginPath();ctx.moveTo(x-2.5,y-wing);ctx.quadraticCurveTo(x-1.1,y-1.15,x,y);
-    ctx.quadraticCurveTo(x+1,y-.72,x+2.2,y-.3-wing);ctx.stroke();
-   }
-  }
-  // Distant pedestrians follow the existing promenade at the right-hand shore.
-  const path=[[773,305],[762,333],[738,367],[707,395],[671,422],[636,445]];
-  for(let i=0;i<4;i++){
-   const phase=(seconds*.0055+i*.24)%1;
-   const f=(i%2?1-phase:phase)*(path.length-1);
-   const a=Math.floor(f),b=Math.min(path.length-1,a+1),u=f-a;
-   const x=path[a][0]+(path[b][0]-path[a][0])*u+(i%2?2.4:-2.4);
-   const y=path[a][1]+(path[b][1]-path[a][1])*u;
-   const size=.68+.95*phase;
-   ctx.globalAlpha=fade(phase,.12)*.64;
-   ctx.fillStyle=['#574c40','#c9cbc4','#8f716c','#373f49'][i];
-   ctx.fillRect(x,y-size,.61,size);
-   ctx.fillStyle='#50483e';ctx.fillRect(x+.13,y-size-.37,.40,.48);
-  }
- }
-
- let last=0,elapsed=0,carElapsed=0;
+ let last=0,elapsed=0;
  function draw(now){
   try{
    const paused=document.hidden||curtain||showing||$('off').style.opacity==='1';
    canvas.style.visibility=paused?'hidden':'visible';
    ctx.clearRect(46,196,168,11);
    ctx.clearRect(263,252,294,43);
-   ctx.clearRect(120,136,172,31);ctx.clearRect(625,296,164,153);
    if(paused){last=0;}
    else{
-    if(last){
-     const delta=Math.min(.12,(now-last)/1000);
-     elapsed+=delta;carElapsed+=delta*(1.-coastalWeather*.24);
-    }
+    if(last)elapsed+=Math.min(.12,(now-last)/1000);
     last=now;
-    const night=nightAmount();
-    drawCars(carElapsed,night);
+    const night=Number(getComputedStyle($('night')).opacity);
+    drawCars(elapsed,night);
     drawSailboat(elapsed,night);
-    drawLife(elapsed,night);
     ctx.globalAlpha=1;
    }
    setTimeout(()=>requestAnimationFrame(draw),paused?450:67);
@@ -531,212 +400,27 @@ try{createHarbourMotion();}catch(e){}
 
 let cur='',boltAt=0;
 function effects(late){
- if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(weatherRendered&&['drizzle','medium','heavy','typhoon','hail'].includes(n))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='tv/fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
+ if(cur!==wx){cur=wx;$('fx').innerHTML='';FX[wx].forEach(([n,a])=>{if(activeAtmosphere&&(n==='cloud'||n==='stormcloud'))return;if(n==='cloud'||n==='stormcloud'||n==='fog'){const d=document.createElement('div');d.className='l drift';d.id='fx_'+n;d.style.opacity=a;[[.75,3686,0],[.5,5800,2600]].forEach(([o,t,off])=>{const g=document.createElement('div');g.style.opacity=o;['0','-100vw'].forEach(x=>{const i=new Image();i.src='tv/fx/'+n+'_still.webp';i.style.left=x;i.style.animationDuration=t+'s';i.style.animationDelay=-off+'s';g.appendChild(i);});d.appendChild(g);});$('fx').appendChild(d);return;}const e=new Image();e.className='l';e.id='fx_'+n;e.style.opacity=a;if(n==='lightning')e.style.display='none';else e.src='tv/fx/'+n+'.webp';$('fx').appendChild(e);});boltAt=0;}
  const b=$('fx_lightning');if(!b)return;
  if(late){b.style.display='none';return;}
  // 雷雨：每次只閃一輪，間隔至少 30 秒
- if(el>boltAt){boltAt=el+rnd(30,50);stormFlash=performance.now();b.removeAttribute('src');b.src='tv/fx/lightning.webp';b.style.display='';setTimeout(()=>b.style.display='none',1500);}
+ if(el>boltAt){boltAt=el+rnd(30,50);b.removeAttribute('src');b.src='tv/fx/lightning.webp';b.style.display='';setTimeout(()=>b.style.display='none',1500);}
 }
 function lerp(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return f[i-1][1]+(f[i][1]-f[i-1][1])*t;}return f[f.length-1][1];}
-
-// TV-Web / Desktop 2.0.2. Local time, sunlight, and moonlight share the same view.
-const lightParams = new URLSearchParams(location.search);
-const lightingEnabled = lightParams.get('light') !== '0';
-const cyclePreview = lightParams.get('cycle') === '1';
-const moonPreview = lightParams.get('moon') === 'preview';
-const previewPhaseText=lightParams.get('phase');
-const cycleStart = performance.now();
-const clampLight = v => Math.max(0,Math.min(1,v));
-const radians = Math.PI/180;
-const defaultLighting = {day:1,city:0,solar:[.5,0,0],lunar:[.5,0,0],moon:null};
-let landscapeLight = defaultLighting;
-let coastalWeather=0, weatherUpdatedAt=null;
-const coastalSeverity={fog:.16,cloud:.18,drizzle:.24,rain:.36,pour:.58,torrent:.80,torrent2:.89,torrent3:.96,thunder:.79,hail:.74,typhoon:1};
-function updateCoastalWeather(now){
- const wind=Math.min(1,Math.max(0,(Number(data?.current?.wind_speed_10m)||0)/65));
- const target=Math.max(coastalSeverity[wx]||0,wind*.65);
- const dt=weatherUpdatedAt===null?1:Math.min(1,(now-weatherUpdatedAt)/1000);
- coastalWeather=weatherUpdatedAt===null?target:coastalWeather+(target-coastalWeather)*(1-Math.exp(-dt*.55));
- weatherUpdatedAt=now;
-}
-let lastSkyMinute = NaN, skyPositions = null, moonCanvas = null, lastMoonFrame = '';
-function blendLight(anchors,minute){
- for(let i=1;i<anchors.length;i++){
-  if(minute>anchors[i][0])continue;
-  const [a,value]=anchors[i-1], [b,target]=anchors[i];
-  const f=clampLight((minute-a)/Math.max(.001,b-a));
-  return value+(target-value)*f*f*(3-2*f);
- }
- return anchors[anchors.length-1][1];
-}
-function skyProjection(body){
- const bearing=(body.azimuth-180)*radians, altitude=body.altitude*radians;
- if(Math.cos(bearing)<=.05)return null;
- return {x:.5+Math.tan(bearing)*.61,y:.44-Math.tan(altitude)*1.15/Math.cos(bearing),alt:body.altitude};
-}
-// TV-Web / 電腦版 2.3.1 · 月亮只要在台北地平線上就排進畫面天空：依時角由左（剛升起）移到右（快落下），高度決定高低。位置為畫面配置，不是真實方位。
-function moonInWindow(astro,time,observer){
- const eq=astro.Equator(astro.Body.Moon,time,observer,true,true),alt=astro.Horizon(time,observer,eq.ra,eq.dec,'normal').altitude;
- if(alt<=0)return null;
- const ha=((astro.SiderealTime(time)+121.59/15-eq.ra)%24+36)%24-12;
- const half=Math.acos(Math.max(-1,Math.min(1,-Math.tan(25.08*radians)*Math.tan(eq.dec*radians))))/radians/15;
- const p=Math.max(-1,Math.min(1,ha/half));
- // 左上角留給時鐘；高度固定在山頭與 101 天線之上
- return {x:.62+.28*p,y:.115-.06*Math.min(1,alt/70),alt};
-}
-function projectSky(minute){
- const now=new Date(),taipei=new Date(now.getTime()+8*3600e3);
- let time=now;
- if(cyclePreview||moonPreview)time=new Date(Date.UTC(taipei.getUTCFullYear(),taipei.getUTCMonth(),taipei.getUTCDate(),-8,Math.floor(minute)));
- const key=Math.floor(time.getTime()/60000);
- if(key===lastSkyMinute)return skyPositions;
- const astro=window.Astronomy;
- if(!astro)return null;
- lastSkyMinute=key;
- try{
-  const observer=new astro.Observer(25.08,121.59,20);
-  const position=body=>{
-   const eq=astro.Equator(body,time,observer,true,true);
-   return skyProjection(astro.Horizon(time,observer,eq.ra,eq.dec,'normal'));
-  };
-  const phase=astro.MoonPhase(time)*radians;
-  skyPositions={sun:position(astro.Body.Sun),moon:moonInWindow(astro,time,observer),phase};
- }catch(e){skyPositions=null;}
- return skyPositions;
-}
-function lightState(minute,rise,set,wet){
- const noon=(rise+set)/2;
- // Dawn, sunrise, morning, noon, afternoon, golden hour, dusk, and deep night.
- const day=blendLight([[rise-58,.61],[rise-25,.74],[rise,.88],[rise+70,1],[noon,1],
-  [set-75,1],[set-15,.94],[set+5,.89],[set+30,.69],[set+58,.61]],minute);
- const sky=blendLight([[rise-65,1],[rise-32,.72],[rise+12,0],[set-9,0],[set+24,.58],[set+56,1]],minute);
- const city=blendLight([[rise-52,1],[rise+3,.32],[rise+28,0],[set-24,0],
-  [set+9,.25],[set+32,.81],[set+57,1]],minute);
- const gold=blendLight([[rise-36,0],[rise+5,.26],[rise+62,0],[noon,0],
-  [set-64,0],[set-6,.40],[set+30,0]],minute)*(wet?.26:1);
- const blue=blendLight([[rise-74,0],[rise-34,.20],[rise+14,0],[set+5,0],[set+30,.24],[set+69,0]],minute);
- const astro=projectSky(minute);
- const sun=astro?.sun;
- const sunX=sun?.x??(minute<noon?.08:.92);
- const elevation=clampLight((sun?.alt??(45*Math.sin(Math.PI*clampLight((minute-rise)/(set-rise)))))/65);
- const visible=1-clampLight((Math.abs(sunX-.5)-.48)/.47);
- const sunStrength=(astro&&!sun?0:1)*(1-city)*visible*clampLight((minute-rise+18)/23)*clampLight((set-minute+11)/18)*(wet?.20:1);
- // An illustrative night in the tour lets viewers check the effect on any date.
- const demo=cyclePreview||moonPreview;
- const hourAfterDusk=minute>=set?(minute-set)/60:(minute+1440-set)/60;
- const travel=clampLight(hourAfterDusk/10);
- const moon=demo?{x:.404+.285*travel,y:.177-.07*Math.sin(Math.PI*travel),alt:14+4*Math.sin(Math.PI*travel)}:astro?.moon;
- const previewPhase=previewPhaseText===null?NaN:Number(previewPhaseText);
- const phase=demo?(Number.isFinite(previewPhase)?((previewPhase%360+360)%360)*radians:2.16):astro?.phase??0;
- const lit=(1-Math.cos(phase))*.5;
- const moonStrength=moon&&moon.alt>0?sky*lit*(wet&&!demo?.18:1)*
-   clampLight(1-(Math.abs(moon.x-.5)-.35)/.48)*clampLight(moon.alt/8):0;
- return {day,sky,city,gold,blue,sunX,solar:[sunX,sunStrength,elevation],
-  lunar:[moon?.x??.5,moonStrength,clampLight((moon?.alt??0)/65)],moon,phase,lit};
-}
-let moonSprite=null,moonSurface=null;
-function moonAlbedo(){
- if(moonSurface===null)moonSurface=atob('ubm5ubm5ubm5ubm5ubm5ubm5ub/SysbB0NnSwcnJysrLy8vLzMzMzMzMzMzMzMzMysrKysrKysrKysrKy8vLy+PWv8jJzNPb4MS/vbbEydTU1NTU09PT09PT09PT09PT0NDQ0NDQ0NDQ0NDQzsb4zry3trqvq7e4tba8v7iuv8Lk1ODz9fX19fX19fX19fX11NTU1NTU1NTU1NTUx7a5tazPrKOfmJuYoq+oqq2sqbvO4cel2dnZ2dnZ2dnZ2dnZra2tra2tra2traG4r5qhkrqovcGsr7etr6CinqaZlZqfx8+gxbbR0dHR0dHR0dHR39/f39/f39/fn5iEi5601KKovYiofpHDxrSwpL+csaiau7zAr6Gw0tLS0tLS0tLSra2tra2tra2Gk6CZr7ihkpGDjouUmJWQpbagu6Kxp6unprXJ5K6vyMjIyMjIyMjIra2tra2trcGBlIapr7uDlICAiIufqZCTn6Oqtce1qp2fpp+qu8W0uc29vb29vb29p6enp6engoGFiIOejpZ+foWRgoqNiZKZoLCuvKe3qJGnqKqtvsKxyLq80dHR0dHRsrKysrKAg4SEh6GdioaBfn2BgJiSiZScn6W9qIqQqJOcmo6atqrPtOG3tMbGxsbGq6urq3iHiH+EiJCIgZGHgn5+hYKKgIWerJOnnJSMjoaOj5WPkr++vtS7wbrDw8PDqKioqIGAh4SGkZCJhox9e4KEg42GhaGes52mg3yFhYyHhaqwu8jBvr25rr/IyMjItra2qod6h4WWj4uBjXx+h4iGhYeClaSXrpCLi4mGiomFfYCmvb7Hxba2wL++1tbW1tavhHx7goqZlYGFf4GThYaHhJaOm6mif4ymgYaEjYSGiYeSy7zBr8CxqLPV0rW1xsaYf3uHgceciIN+i4iFjIKGgot9kqmknaqYgXyKhIR9g3yZzau2l6u3oMSpwcTEvb2Gr3h4g5WXhtiPi52Gg3+Eh4+UgZeesql/douDioKBgoaen4zWwqa2jYmpwc7Ovqt6e3d7gYOEiYx2kZySmJuaj4qFnJyynKKAlYh8h4eAdnmHlZSZxMKmh4SBzq2zvZKRgnGAfoCLl42KqKijoaKpp4+VjpahiIiNn6uLr5qRg4JyjIaBuq60i397ibGLvn+ChnZ1gH2Ekn6Mo6iYsLCpp5qOgoCOg4WBhpOeq45yb3KHdndypajNjYx6s8qPu7F7f3N5hXeGsqCAlrCoy7ykoaCRhoSQjXpydYyToXZ5bppwc3SJgYS4v4uCxLa4xKmkfoB7fH6MxqKRoaCrtaGelZWEi5Wgt42KgZOlj3tvf3F1eHJ2fIuSr6ippbivzrqEf355iHeUqpaXqqGgmpeGj5ltfqempqihrquioJaBfnt1gnd+hpCqnLiosZy5x8GVb3t9f3qbhoKch5WeppSOlpd6h46gqa+8s9WlnpN/dXl4i4aEipiPgpvHpru4tbaKdHOAd4KPjYSDkYihka2MhY59mpuQmqy0vciyqJWKfYJ+f6d8qI6IgHyav6mzqb6QfHSBeHuDfouCiJeUj6GanYygs52VprKvu7y5r7q6sIOFr6uupoiDf4WHjJmmsbOrcHmcgnZ/eIORiYWClKafnKrDuaetqLG/ubG3sLnoypKJsL2omYuDg4OQmaSjso7Hin92f5V+e41+nZSHlZ+bl5i6qra2tqe9wby8vNbLrpCTqKy7qoOWfIKNoKehvLu8loZ2hH2Af4qMm4CBiKSrhImjs6Cvu7fEy9PJt8jHpqeXq6vCsKCDgJKvrruvxMe5s4Kdm22CfnuFjpqJiIaip36mtqypqaW1w8Kz8MXMzLitmJewxaCGjITCr7KzzbS1tqeeiZGenXx/i4CSiJWRn3+OjKS0o7G8raunsb3K28G9n4+bsLq7lJK6saq+1amOsqSykZ+en6F7g7OvgZaJioiPnr+ssLG1urW3s8q8zdWjnJyox5qvp5iYpb3Gl8K6tbehwKWnzYF8oZ6ck4yJeYmCsa69tca8r7atrsfGxsyol5KZv6mOmJOmn8W7xMTCyb6fq6uIe3yGtaqe346EgIuPtLOutbm2r7O3urm9u8PCk6WkkpibsbCwr7S0wMCvxdHNrLSQgX5zqr2Pj5OZjoadpLKsvrioxs3Bt7qz0tOsxL6ps8HRvMals7i4wsLPxOfK07KelIV9iLmSo5CGgoKQo7mv06/Ey9i5wLzM0cK+sK+6zMHFyMmusLW1ycnJtKq8vcGkkoGHj6uDmJiEjau9ycjV08TKzbavt+SyusXGt7W1ydHSyLyttra2v7+/v7HAvbfXwquWp5KMmsPAwMDG3MjgzcrGubnGucPN0LW32rnHyOPezcN+fn5+09PT07TFuavZraWntZK7qbvRt8LYytnb1drJwMPHsbG1w8ixvLy/1tiwrrukpKSkuLi4uLius8eyrqrJs77Iqb/C5Mzm3OLC29S7wqzGwqq3r8uyu7u21MK/r6ioqKiotbW1tbW1tcK/p7nDxca5r6nF0cbS2t7G69HS1cjGwMvJrsLAxsu2y76/jo6Ojo6Ourq6urq6uriqkdqmrde6tri43c7pyOLk4tjdwMPJwrmzwczGzMSpqZWIiIiIiIiIvr6+vr6+vr7Cs7e3qK20z7++x97X3tvO19rKtrS2zr7Jx83VtLKruq2tra2tra2txMTExMTExMTExLK6r6e1wrfFwszZ5dvK3MDDwLm6u8C4vr/DxLyEtbW1tbW1tbW1t7e3t7e3t7e3t8q3s7Wfz8y817zTzMrOy8W+uMjjxcLHtsC4wZKmpqampqampqamurq6urq6urq6urq6xrrUy7u6yt3e1M3Ny8PMxMS8v8TRxMW7iYmJiYmJiYmJiYmJwsLCwsLCwsLCwsLCvrffw8rTxMnY2NzIx7m9x9rPvtvOvK22s7Ozs7Ozs7Ozs7OzxcXFxcXFxcXFxcXFxMTExMbLvrrC0dXLwszIxMrHybavr6+vrq6urq6urq6urq6uwsLCwsLCwsLCwsLCwcHBwcDAv8bCzMrH29LLx8PLysrKysrKycnJycnJycnJycnJ');
- return moonSurface;
-}
-function showMoon(light,wet){
- const m=light.moon;
- // Leave clearance above the mountains and the 101 antenna.
- const inSky=m&&m.x>.015&&m.x<.985&&m.y>.015&&m.y<.24;
- const nearTower=inSky&&Math.abs(m.x-.537)<.028&&m.y>.12;
- const visible=inSky&&!nearTower&&light.sky>.50&&light.lit>.065;
- if(!visible){if(moonCanvas)moonCanvas.style.visibility='hidden';return;}
- if(!moonCanvas){
-  moonCanvas=document.createElement('canvas');moonCanvas.className='l';
-  moonCanvas.width=960;moonCanvas.height=540;moonCanvas.style.pointerEvents='none';
-  const above=activeAtmosphere?.canvas||$('tint');above.parentNode.insertBefore(moonCanvas,above);
- }
- moonCanvas.style.visibility='visible';
- const key=[m.x.toFixed(4),m.y.toFixed(4),light.lit.toFixed(2),light.sky.toFixed(2),wet].join('/');
- if(key===lastMoonFrame)return;
- lastMoonFrame=key;
- const ctx=moonCanvas.getContext('2d');if(!ctx)return;
- ctx.clearRect(0,0,960,540);
-
- // Near-side albedo projected from NASA SVS CGI Moon Kit / LRO (Ernie Wright), 48×48.
- const albedo=moonAlbedo(),radius=cyclePreview||moonPreview?6.3:5.3;
- const diameter=Math.ceil(2*radius+4),samples=3,size=diameter*samples;
- if(!moonSprite){moonSprite=document.createElement('canvas');}
- moonSprite.width=size;moonSprite.height=size;
- const sprite=moonSprite.getContext('2d');
- const disk=sprite.createImageData(size,size);
- const tilt=-.24+.48*(m.x-.5),sunSide=Math.sin(light.phase);
- const lightX=Math.cos(tilt)*sunSide,lightY=Math.sin(tilt)*sunSide;
- const lightZ=-Math.cos(light.phase),opacity=light.sky*(wet&&!cyclePreview&&!moonPreview?.40:.91);
- for(let row=0;row<size;row++)for(let col=0;col<size;col++){
-  const u=((col+.5)/samples-diameter/2)/radius;
-  const v=((row+.5)/samples-diameter/2)/radius;
-  const r=u*u+v*v;
-  if(r>=1)continue;
-  const normal=Math.sqrt(1-r),incidence=Math.max(0,u*lightX+v*lightY+normal*lightZ);
-  const response=2*incidence/Math.max(.11,incidence+normal);
-  const albedoX=Math.min(47,Math.max(0,Math.floor((u+1)*24)));
-  const albedoY=Math.min(47,Math.max(0,Math.floor((v+1)*24)));
-  const tint=albedo.charCodeAt(albedoY*48+albedoX)/255;
-  const illumination=.027+.90*Math.pow(Math.min(1,response),.68);
-  const luminance=255*(.36+.56*tint)*illumination;
-  const i=4*(row*size+col);
-  disk.data[i]=luminance*1.025;disk.data[i+1]=luminance*1.012;disk.data[i+2]=luminance*.965;
-  disk.data[i+3]=255*opacity*clampLight((1-r)*20)*(.17+.83*clampLight(incidence*12));
- }
- sprite.putImageData(disk,0,0);
- const x=m.x*960,y=m.y*540;
- const glow=ctx.createRadialGradient(x,y,radius*.5,x,y,radius*2.35);
- glow.addColorStop(0,'rgba(190,199,216,'+(.087*light.lit*opacity)+')');
- glow.addColorStop(1,'rgba(190,199,216,0)');
- ctx.fillStyle=glow;ctx.fillRect(x-radius*2.4,y-radius*2.4,radius*4.8,radius*4.8);
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- ctx.drawImage(moonSprite,x-diameter/2,y-diameter/2,diameter,diameter);
-
-}
-function applyLandscapeLight(light,wet){
- const day=$('day'),night=$('night'),tint=$('tint');
- day.style.filter='brightness('+(light.day*(wet?.82:1)).toFixed(3)+') saturate('+(wet?.6:1)+')';
- night.style.transition='none';
- night.style.opacity='1';
- const yEdge=innerWidth/(16/9)>innerHeight?(innerHeight-innerWidth/(16/9))*.5:0;
- const photoHeight=Math.max(innerHeight,innerWidth/(16/9));
- night.style.webkitMaskImage=night.style.maskImage='linear-gradient(rgba(0,0,0,'+light.sky.toFixed(3)+') 0px,rgba(0,0,0,'+light.sky.toFixed(3)+') '+(yEdge+photoHeight*.31)+
-  'px,rgba(0,0,0,'+light.city.toFixed(3)+') '+(yEdge+photoHeight*.53)+'px)';
- // The water compositor reads this alpha independently of the sky.
- night.dataset.sceneOpacity=light.city.toFixed(3);
- night.style.filter=wet?'brightness(.82) saturate(.7)':'none';
- const goldX=clampLight(light.sunX)*100;
- tint.style.background='radial-gradient(ellipse at '+goldX.toFixed(1)+'% 38%,rgba(255,149,71,'+
-  light.gold.toFixed(3)+'),transparent 65%),linear-gradient(180deg,rgba(66,101,160,'+
-  light.blue.toFixed(3)+'),transparent 67%)';
- showMoon(light,wet);
-}
-function nightAmount(image=$('night')){
- return Number(image.dataset.sceneOpacity??getComputedStyle(image).opacity);
-}
-
 function scene(m){
- const [rise,set]=sun(),wet=W[wx][1],D=wet?.74:1,late=false;
- updateCoastalWeather(performance.now()); // 取消熄燈：要暗用窗簾或亮度調整
+ const [rise,set]=sun(),wet=W[wx][1],D=wet?.74:1,late=false; // 取消熄燈：要暗用窗簾或亮度調整
  // 日出到日落用白天圖，其他時間用夜景圖（兩張視角不同，所以 8 秒換完）；不再依時間壓暗
  const night=m>=set||m<rise;
  const b=D; // 風景照原圖亮度，只有陰雨天略暗
  const sunOut=(wx==='clear'||wx==='hot'||wx==='partly')&&m>rise&&m<set;
  const src=sunOut?'tv/bg/day.jpg':'tv/bg/day_nosun.jpg';
  if($('day').getAttribute('src')!==src)$('day').src=src;
- if(!lightingEnabled){
  $('day').style.filter='brightness('+b.toFixed(2)+') saturate('+(wet?.6:1)+')';
  $('night').style.opacity=night?1:0;
  $('night').style.filter=wet?'brightness(.82) saturate(.7)':'none';
  // 日出日落前後約 40 分鐘的暖色漸層，陰雨天減弱
  const near=t=>Math.max(0,1-Math.abs(m-t)/40),g=night?0:Math.max(near(rise),near(set))*(wet?.35:1);
  $('tint').style.background=wx==='hot'&&m>360&&m<1020?'radial-gradient(ellipse at 8% 0%,rgba(255,235,180,.45),transparent 55%)':'radial-gradient(ellipse at '+(m<720?85:20)+'% 40%,rgba(255,148,66,'+(.5*g).toFixed(2)+'),transparent 67%)';
- }else{
-  landscapeLight=lightState(m,rise,set,wet);
-  applyLandscapeLight(landscapeLight,wet);
-  applyLightPlates(landscapeLight,m,rise,set,wet);
- }
  $('off').style.opacity=0; // 熄燈時顯示灰暗城市，不蓋全黑
  if(activeAtmosphere){
   try{
@@ -757,10 +441,7 @@ function tick(now){
  requestAnimationFrame(tick);
  if(now-last2<200)return;last2=now;
  const dt=Math.min(.5,(now-last)/1000);last=now;el+=dt;minute=taipeiMin();
- let sceneryMinute=minute;
- if(lightingEnabled&&moonPreview)sceneryMinute=(sun()[1]+108)%1440;
- else if(lightingEnabled&&cyclePreview)sceneryMinute=((now-cycleStart)*1440/85000+230+1440)%1440;
- scene(sceneryMinute);
+ scene(minute);
  if($('day').complete&&$('day').naturalWidth&&$('night').complete&&$('night').naturalWidth)window.APP_READY=true;
  const late=false;
  hudT-=dt;if(hudT<0){hudT=1;const m=Math.floor(minute),h=document.getElementById('hud');
@@ -832,7 +513,6 @@ function draw(){const el=$('list');el.textContent='';alarms.forEach((a,i)=>{cons
  const del=document.createElement('button');del.textContent='刪除';del.onclick=()=>{alarms.splice(i,1);if(editing===a)editForm(null);store();draw();};
  r.append(t,s,ed,on,del);el.appendChild(r);});
  $('alarmBtn').textContent=alarms.some(a=>a.on)?'鬧鐘（'+alarms.filter(a=>a.on).length+'）':'鬧鐘';}
-// TV-Web / 電腦版 2.6.0 · 鬧鐘響起時亮度調到 100%、窗簾拉開（停止後維持，不自動復原）
 function ring(){if(ringTimer)return;setBright(100);try{localStorage.setItem('brightness',100);}catch(e){}setCurtain(false);endShow();bgm.pause();$('ring').hidden=false;$('panel').hidden=true;
  ringTimer=true;WWAlarm.start(tune,repeat,(on,left)=>{$('ringTime').textContent=clockText();$('ringText').textContent=on?'鬧鐘響了':'休息中，'+left+' 秒後再響';},stop);}
 function stop(){ringTimer=null;$('ring').hidden=true;WWAlarm.stop();play();}
@@ -964,7 +644,6 @@ if(PREVIEW){
  if(/[?&]water=0(?:&|$)/.test(location.search))return;
  const day=$('day'),night=$('night'),c=document.createElement('canvas');
  c.id='bayWater';c.className='l';c.width=1280;c.height=720;c.style.pointerEvents='none';
- let bakedSurfReady=false,tidalReady=false;
  let gl,program,stopped=false,previous=0,elapsed=0,delay=67,slow=0;
  function stop(e){stopped=true;c.remove();console.warn('Bay water disabled',e);}
  c.addEventListener('webglcontextlost',stop);
@@ -983,29 +662,10 @@ if(PREVIEW){
  uniform sampler2D baseD,baseN,coast,grain;
  uniform float time,dusk,bright,wet;
  uniform vec4 cityBands;
- uniform vec3 directSun, directMoon;
- uniform float seaState, timeLighting;
- uniform sampler2D tideMaterials,tideMap;
- uniform float tideEnabled,tidalLevel,tidalWet;
- uniform sampler2D beachMap,surfAtlas;
- uniform float bakedSurf;
+ uniform sampler2D beachMap;
  uniform float shoreDetail;
  float n(vec2 p){return texture2D(grain,p/128.).r;}
  vec3 tone(vec3 rgb,float sat){return mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,sat);}
-
- vec3 tideMaterial(vec2 pos,vec2 quadrant){
-  return texture2D(tideMaterials,(clamp(pos,vec2(.00055),vec2(.99945))+quadrant)*.5).rgb;
- }
- vec3 tideMotion(float along,float seconds){
-  float frame=mod(seconds*7.,168.);
-  float y=floor(frame),f=fract(frame);
-  vec2 origin=vec2(960.,540.);
-  vec2 atlasSize=vec2(1920.,1080.);
-  float x=along*71.+.5;
-  return mix(texture2D(tideMaterials,(origin+vec2(x,y+.5))/atlasSize).rgb,
-             texture2D(tideMaterials,(origin+vec2(x,mod(y+1.,168.)+.5))/atlasSize).rgb,f);
- }
-
  void main(){
   vec2 uv=vec2(gl_FragCoord.x,720.-gl_FragCoord.y)/vec2(1280.,720.);
   vec2 p=uv*vec2(1220.,686.25);
@@ -1019,11 +679,8 @@ if(PREVIEW){
   vec4 shore=vec4(0.);
   if(shoreDetail>3.5)shore=texture2D(beachMap,uv);
   float sd=shore.r*68.-34.;
-  bool layeredBeach=shoreDetail>3.5&&shore.a>.97&&abs(sd)<25.;
-  vec4 tidalMap=vec4(0.);
-  if(tideEnabled>.5)tidalMap=texture2D(tideMap,uv);
-  bool tidalBeach=tideEnabled>.5&&tidalMap.a>.001;
-  if(mask<=.001&&!surfZone&&!layeredBeach&&!tidalBeach){gl_FragColor=vec4(0.);return;}
+  bool layeredBeach=shoreDetail>3.5&&shore.a>.97&&abs(sd)<22.;
+  if(mask<=.001&&!surfZone&&!layeredBeach){gl_FragColor=vec4(0.);return;}
   float s=clamp((y-341.)/344.,0.,1.);
   vec2 q=vec2((x-620.)/(7.+13.*s),log(1.+5.*s)*134.);
   float a=n(q*vec2(1.2,1.65)+vec2(.56,-1.07)*t);
@@ -1033,20 +690,8 @@ if(PREVIEW){
   float sparkle=smoothstep(.41,.78,w+.26*(n(p*vec2(.42,1.7)-t)-.5));
   vec2 shift=vec2(w*5.,(a-v)*2.6)*(.28+s)*mask/vec2(1220.,686.25);
   vec3 dayCol=texture2D(baseD,uv+shift*.65).rgb*(1.+w*.27);
-  if(timeLighting<.5){
-   dayCol+=vec3(1.,.96,.85)*sparkle*.48*(1.-wet)*(1.-smoothstep(20.,240.,abs(x-460.-80.*s)));
-  }else{
-   float sunWidth=mix(.025,.145,directSun.z)+s*.055;
-   float highlight=1.-smoothstep(sunWidth*.18,sunWidth,abs(uv.x-directSun.x+(a-.5)*.025));
-   float distanceFade=mix(.52+.48*s,1.-smoothstep(.32,1.,s)*.62,directSun.z);
-   dayCol+=mix(vec3(1.,.75,.47),vec3(.95,.99,1.),directSun.z)*sparkle*
-     highlight*directSun.y*distanceFade*.86;
-  }
+  dayCol+=vec3(1.,.96,.85)*sparkle*.48*(1.-wet)*(1.-smoothstep(20.,240.,abs(x-460.-80.*s)));
   vec3 nightCol=texture2D(baseN,uv+shift).rgb*(.94+w*.68+sparkle*.46);
-  float moonWidth=.034+.091*directMoon.z+s*.035;
-  float moonBand=1.-smoothstep(moonWidth*.18,moonWidth,abs(uv.x-directMoon.x+(v-.5)*.017));
-  float moonFlecks=smoothstep(.08,.47,w+.21*(a-.5))*mix(.33,1.,a);
-  nightCol+=vec3(.50,.59,.69)*(.052+moonFlecks*.55+sparkle*.56)*directMoon.y*moonBand;
   // Each light group affects its own existing reflection, fading toward the foreground.
   vec4 distanceToLights=abs((uv.x+shift.x)*800.-vec4(323.,400.,478.,672.));
   vec4 reflectedLights=1.-smoothstep(vec4(1.),vec4(9.,7.,7.,8.),distanceToLights);
@@ -1122,7 +767,7 @@ if(PREVIEW){
    float reach=smoothstep(.01,.13,a);
    float depth=smoothstep(.10,.94,a);
    float width=mix(1.05,5.35,depth);
-   float join=reach*smoothstep(-width*1.85,-width*.85,sd)*(1.-smoothstep(width*1.35,width*4.35,sd));
+   float join=reach*smoothstep(-width*1.85,-width*.85,sd)*(1.-smoothstep(width*1.35,width*3.6,sd));
    if(join>.001){
     float angle=-3.14159265*shore.b;
     vec2 normal=vec2(sin(angle),cos(angle));
@@ -1135,107 +780,29 @@ if(PREVIEW){
     vec3 clearWater=mix(tone(texture2D(baseD,seaUV+shift*.52).rgb,1.-.4*wet)*bright,
                        tone(texture2D(baseN,seaUV+shift*.52).rgb,1.-.3*wet)*(1.-.18*wet),dusk);
     // Waves approach, break, spread across wet sand, then drain back.
-    float beat=t*mix(.144,.213,seaState)-a*1.26+.064*n(vec2(a*142.,11.));
-   float phase=fract(beat);
-   float group=.78+.30*n(vec2(floor(beat)*.49+a*.4,17.));
+    float phase=fract(t*.151-a*1.28+.085*n(vec2(a*142.,11.)));
     float uprush=smoothstep(.07,.53,phase);
     float backwash=smoothstep(.59,1.,phase);
-    float front=(mix(3.22,-.62,uprush)+1.08*backwash)*group*(1.+seaState*.24);
+    float front=mix(2.8,-.63,uprush)+1.1*backwash;
     float local=(sd/width-front)+.15*(n(vec2(a*343.,t*2.))-.5);
     float runup=mix(0.,front,smoothstep(.34,.59,phase));
     float cover=smoothstep(runup-.28,runup+.52,sd/width);
     float damp=smoothstep(-1.55,-.95,sd/width)*(1.-smoothstep(-.4,.7,sd/width));
     damp*=mix(.10,.30,uprush*(1.-.6*backwash));
     vec3 sediment=drySand*(1.-damp);
-    float agitation=n(vec2(a*300.,sd*1.21-t*mix(1.5,3.0,seaState)));
-   // New swell enters behind the retreating wash and residual bubbles drain seaward.
-   float swellPhase=fract(beat+.54);
-   float swellAt=mix(4.2,1.6,swellPhase);
-   float ridge=(1.-smoothstep(.06,.48,abs(sd/width-swellAt)))*
-     smoothstep(.07,.27,swellPhase)*(1.-smoothstep(.73,1.,swellPhase));
-   float bubbles=(1.-smoothstep(.14,.75,abs(sd/width-(backwash*1.3-.39))))*
-     smoothstep(.46,.68,phase)*(1.-smoothstep(.75,1.,phase))*agitation;
+    float agitation=n(vec2(a*300.,sd*1.21-t*1.9));
     vec3 waterline=mix(sediment,clearWater*(.94+.12*agitation),cover);
     float film=smoothstep(.07,.27,phase)*(1.-smoothstep(.63,.99,phase));
     float crest=(1.-smoothstep(.15,.78,abs(local)))*(.42+.58*agitation);
     float lace=smoothstep(.1,.42,local)*(1.-smoothstep(.65,2.1,local));
     lace*=smoothstep(.17,.84,n(vec2(a*435.+t*.73,sd*1.7+t)));
-    float foam=clamp(((crest*.83+lace*.49)*film+ridge*.31+bubbles*.33)*reach,0.,.88);
+    float foam=clamp((crest*.85+lace*.51)*film*reach,0.,.88);
     vec3 white=mix(vec3(.92,.97,.96)*bright,vec3(.49,.52,.55)*(1.-.18*wet),dusk);
-
-    if(bakedSurf>.5){
-     // The atlas stores cover, advected foam and retained wetness from the bake.
-     float profile=clamp((9.+sd/width*5.2)/33.,0.,1.);
-     float atlasX=(64.0-.5-profile*63.)/64.;
-     float section=a*1.999;
-     float bank=floor(section),bankMix=smoothstep(0.,1.,fract(section));
-     float frame=mod(t*8.+a*25.,192.);
-     float row0=floor(frame),row1=mod(row0+1.,192.),frameMix=fract(frame);
-     vec3 motion0=mix(texture2D(surfAtlas,vec2(atlasX,(bank*192.+row0+.5)/576.)).rgb,
-                      texture2D(surfAtlas,vec2(atlasX,(bank*192.+row1+.5)/576.)).rgb,frameMix);
-     vec3 motion1=mix(texture2D(surfAtlas,vec2(atlasX,((bank+1.)*192.+row0+.5)/576.)).rgb,
-                      texture2D(surfAtlas,vec2(atlasX,((bank+1.)*192.+row1+.5)/576.)).rgb,frameMix);
-     vec3 motion=mix(motion0,motion1,bankMix);
-     cover=motion.r;
-     float wetness=motion.b*(1.-cover)*smoothstep(-1.65,-.84,sd/width)*(1.-smoothstep(.24,1.17,sd/width));
-     sediment=drySand*(1.-(.11+.18*wetness)*wetness);
-     waterline=mix(sediment,clearWater*(.92+.13*agitation),cover);
-     float foamTexture=mix(.56,1.,smoothstep(.16,.84,n(vec2(a*578.+t*.4,sd*2.1-t*.9))));
-     foam=clamp(motion.g*2.75*foamTexture*(1.+seaState*.29)*reach,0.,.90);
-    }
     vec3 blended=mix(waterline,white,foam);
     color=mix(color,blended,join);
     alpha=mix(alpha,1.,join);
    }
   }
-
-  if(tidalBeach){
-   float along=tidalMap.b;
-   float crossDist=(tidalMap.r*65280.+tidalMap.g*255.)*(180./65535.)-60.;
-   float band=1.45+7.2*pow(along,.87);
-   float cross=crossDist/band;
-   float activeTide=tidalLevel;
-   vec3 current=tideMotion(along,t);
-   float uneven=(n(vec2(along*199.,t*.69))-.5)*.135;
-   float push=(current.r*3.-1.2+uneven)*(1.+seaState*.21);
-   float previous=max(current.r,max(tideMotion(along,t-1.7).r,tideMotion(along,t-3.1).r))*3.-1.2;
-   float wetLimit=min(-tidalWet*.97-1.52,-activeTide*.82-previous-.22);
-   float damp=smoothstep(wetLimit,wetLimit+.51,cross);
-   vec3 dryDay=tideMaterial(uv,vec2(0.,0.));
-   vec2 towardBeach=normalize(vec2(smoothstep(.025,.24,along),mix(-.95,.81,smoothstep(.14,.73,along))));
-   vec2 beachOffset=towardBeach*vec2(.013,.022)*(.60+.40*along);
-   vec3 actualBeachLight=texture2D(baseN,uv+beachOffset).rgb;
-   vec3 dryNight=mix(dryDay*vec3(.68,.47,.31),actualBeachLight,.73);
-   vec3 drawnWet=tideMaterial(uv,vec2(1.,0.));
-   vec3 wetDay=mix(dryDay*vec3(.73,.70,.66),drawnWet,1.-smoothstep(.22,1.52,cross));
-   vec3 wetNight=mix(dryNight*.88,wetDay*vec3(.58,.43,.31),.21);
-   vec3 drySand=mix(tone(dryDay,1.-.4*wet)*bright,dryNight*(1.-.2*wet),dusk);
-   vec3 wetSand=mix(tone(wetDay,1.-.4*wet)*bright,wetNight*(1.-.22*wet),dusk);
-   vec3 ground=mix(drySand,wetSand,damp);
-   float waveDepth=cross+activeTide+push;
-   float cover=smoothstep(-.06,.32,waveDepth);
-   vec3 seaDay=tideMaterial(uv+shift*.53,vec2(0.,1.));
-   vec3 ocean=mix(tone(seaDay,1.-.4*wet)*bright,
-     tone(nightCol,1.-.3*wet)*(1.-.18*wet),dusk);
-   vec3 waterFace=mix(ground,ocean,smoothstep(.02,1.62,waveDepth));
-   waterFace+=mix(vec3(.012,.032,.04)*bright,vec3(.015,.023,.027),dusk)*(1.-smoothstep(.1,1.,waveDepth));
-   float crest=1.-smoothstep(.045,.49,abs(waveDepth-.23+(n(vec2(along*517.,t*.78))-.5)*.31));
-   float trail=smoothstep(.2,.47,waveDepth)*(1.-smoothstep(.72,1.55,waveDepth));
-   float lace=smoothstep(.28,.80,n(vec2(along*693.+t*.31,cross*11.-t*.78)));
-   float advancing=smoothstep(.38,.77,current.g);
-   float foam=clamp((crest*(.19+.69*advancing)*(.66+.34*lace)+trail*lace*current.b*.8)*
-      smoothstep(0.,.20,waveDepth),0.,.88);
-   vec3 foamColor=mix(vec3(.91,.96,.95)*bright,vec3(.44,.49,.52)*(1.-.18*wet),dusk);
-   vec3 replacement=mix(ground,mix(waterFace,foamColor,foam),cover);
-   float seam=1.;
-   if(uv.x>=.6666&&uv.y<.667)seam*=smoothstep(0.,.044,uv.x-.6666);
-   if(uv.y>=.6666&&uv.x<.667)seam*=smoothstep(0.,.027,uv.y-.6666);
-   float patch=tidalMap.a*seam*(1.-smoothstep(2.50,6.6,cross))*smoothstep(-4.05,-3.05,cross);
-   float previousAlpha=alpha*(1.-patch);
-   alpha=previousAlpha+patch;
-   color=(color*previousAlpha+replacement*patch)/max(.001,alpha);
-  }
-
   gl_FragColor=vec4(color,alpha);
  }`);
   gl.linkProgram(program);
@@ -1310,70 +877,11 @@ if(PREVIEW){
   if(shoreDetailLevel===4){
    const beach=buildBeachMap();
    texture(4,'beachMap',beach.width,beach.height,beach.bytes);
-   if(naturalEnabled){
-    const atlas=new Image();
-    atlas.onload=()=>{
-     if(stopped||atlas.naturalWidth!==64||atlas.naturalHeight!==576)return;
-     try{
-      texture(5,'surfAtlas');
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
-      bakedSurfReady=gl.getError()===gl.NO_ERROR;
-     }catch(e){bakedSurfReady=false;}
-    };
-    atlas.src=naturalAsset('shore-motion.png');
-   }
   }
 
-  gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,384);
-  loadTidalMaterials(texture).catch(()=>{});
+  gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1280,360);
   $('tint').parentNode.insertBefore(c,$('harbourMotion')||cityLights?.canvas||activeAtmosphere?.canvas||$('tint'));
  }
-
- // TV-Web / Desktop 2.4.0 · Approved shoreline layers in the regular wallpaper.
- const tideMode=new URLSearchParams(location.search).get('tide');
- function tideAt(minutes){
-  // Illustrative harmonics. The composite bay has no local tide gauge.
-  const lunar=2*Math.PI*minutes/(12*60+25);
-  const solar=2*Math.PI*minutes/(12*60);
-  return 1.34*(.74*Math.cos(lunar)+.24*Math.cos(solar));
- }
- function tides(now){
-  if(tideMode==='high')return [1.23,1.23];
-  if(tideMode==='low')return [-1.23,.38];
-  if(tideMode==='cycle'){
-   const a=now/1000;
-   return [1.22*Math.cos(a*Math.PI/15),1.22*Math.cos((a-5)*Math.PI/15)];
-  }
-  const m=(Date.now()-Date.UTC(2026,0,1))/60000;
-  const level=tideAt(m);
-  let recent=level;
-  for(const delay of [7,19,37])recent=Math.max(recent,tideAt(m-delay)-delay*.005);
-  return [level,recent];
- }
- async function loadTidalMaterials(texture){
-  if(tideMode==='legacy'||!naturalEnabled||shoreDetailLevel!==4)return;
-  if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)<8||gl.getParameter(gl.MAX_TEXTURE_SIZE)<1920)return;
-  const baseURL=new URL('../../preview/tide/',day.src);
-  const images=await Promise.all(['dry-plate.webp','wet-plate.webp','sea-plate.webp','swash.png','geometry.png'].map(async name=>{
-   const img=new Image();img.src=new URL(name,baseURL).href;await img.decode();return img;
-  }));
-  if(stopped||images[3].naturalWidth!==72||images[3].naturalHeight!==168||
-    images[4].naturalWidth!==960||images[4].naturalHeight!==540)return;
-  const plates=document.createElement('canvas');plates.width=1920;plates.height=1080;
-  const ctx=plates.getContext('2d');if(!ctx)return;
-  images.slice(0,3).forEach((img,i)=>ctx.drawImage(img,(i%2)*960,Math.floor(i/2)*540,960,540));
-  ctx.drawImage(images[3],960,540);
-  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
-  try{
-   texture(6,'tideMaterials');gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,plates);
-   texture(7,'tideMap');gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,images[4]);
-   tidalReady=gl.getError()===gl.NO_ERROR;
-  }finally{
-   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.BROWSER_DEFAULT_WEBGL);
-   plates.width=plates.height=1;
-  }
- }
-
  const loaded=[];
  function upload(img,i){
   if(loaded[i]===img.src)return;
@@ -1398,20 +906,10 @@ if(PREVIEW){
     slow=dt>115?slow+1:0;if(slow>=12)delay=125;
    }
    previous=now;
-   uniform('time',elapsed);uniform('dusk',nightAmount(night));
+   uniform('time',elapsed);uniform('dusk',Number(getComputedStyle(night).opacity));
    const bands=cityLights?.bands;
    gl.uniform4f(gl.getUniformLocation(program,'cityBands'),bands?.[0]||0,bands?.[1]||0,bands?.[2]||0,bands?.[3]||0);
    uniform('shoreDetail',shoreDetailLevel);
-   uniform('bakedSurf',bakedSurfReady?1:0);
-   uniform('tideEnabled',tidalReady?1:0);
-   if(tidalReady){
-    const [level,recent]=tides(now);
-    uniform('tidalLevel',level);uniform('tidalWet',Math.max(level,recent));
-   }
-   uniform('seaState',coastalWeather);uniform('timeLighting',lightingEnabled?1:0);
-   const sunUniform=landscapeLight.solar,moonUniform=landscapeLight.lunar;
-   gl.uniform3f(gl.getUniformLocation(program,'directSun'),sunUniform[0],sunUniform[1],sunUniform[2]);
-   gl.uniform3f(gl.getUniformLocation(program,'directMoon'),moonUniform[0],moonUniform[1],moonUniform[2]);
    uniform('bright',parseFloat(day.style.filter.split('(')[1])||1);uniform('wet',W[wx][1]);
    gl.drawArrays(gl.TRIANGLES,0,3);c.style.visibility='visible';
    setTimeout(schedule,delay);
