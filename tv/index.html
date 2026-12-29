@@ -352,7 +352,8 @@ try{weatherRendered=createWeatherDetail();}catch(e){}
 
 const sceneDetailsEnabled=new URLSearchParams(location.search).get('details')!=='0';
 const surfVersion=new URLSearchParams(location.search).get('surf');
-const shoreDetailLevel=sceneDetailsEnabled?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:surfVersion==='1.5.2'?3:4):0;
+// TV-Web / 電腦版 2.7.0 · 岸邊浪花與潮汐停用，只留海面波動（電視卡頓，使用者要求）。網址加 ?shore=on 可看舊效果
+const shoreDetailLevel=sceneDetailsEnabled&&new URLSearchParams(location.search).get('shore')==='on'?(surfVersion==='legacy'?1:surfVersion==='1.5.1'?2:surfVersion==='1.5.2'?3:4):0;
 function createHarbourMotion(){
  if(!sceneDetailsEnabled)return;
  const canvas=document.createElement('canvas');
@@ -1060,7 +1061,7 @@ if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,
     float fragments=smoothstep(.13,.86,n(p*vec2(.48,.83)+vec2(t*.41,t*.95)));
     foam=(crest+returnWash)*fragments*smoothstep(406.,480.,y)*mix(.38,1.,segment);
    }
-   if(shoreDetail>1.5)foam=0.;
+   if(shoreDetail>1.5||shoreDetail<.5)foam=0.;
    dayCol=mix(dayCol,vec3(.96,.99,1.),foam);
    nightCol+=vec3(.42,.43,.48)*foam;
   }
