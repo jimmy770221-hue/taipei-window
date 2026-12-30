@@ -18,7 +18,7 @@ background:linear-gradient(rgba(0,0,0,.35),transparent 4%,transparent 90%,rgba(0
 #curtain.closed i{transform:translateX(0)}
 #clock{font-size:2.2em;font-weight:300;line-height:1.1}small{opacity:.6;font-size:.7em}</style></head><body>
 <audio id="bgm" src="https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20(Piano)%20-%2001%20Aria.mp3" preload="auto"></audio>
-<canvas id="c" class="l" width="1280" height="720"></canvas>
+<canvas id="c" class="l" width="3840" height="2160"></canvas>
 <div id="curtain"><i></i><i></i></div>
 <div class="l" id="off" style="background:#000;opacity:0;transition:opacity 8s"></div>
 <div id="show"><video class="l" id="showA" playsinline preload="auto"></video><video class="l" id="showB" playsinline preload="auto"></video></div>
@@ -87,12 +87,13 @@ function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCF
  h=Math.acos(Math.cos(90.833*R)/(Math.cos(25.08*R)*Math.cos(dec))-Math.tan(25.08*R)*Math.tan(dec))/R,noon=720-4*121.59-eq+480;
  return [noon-4*h,noon+4*h];}
 function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
-// TV-Web / 電腦版 3.0.0 · 回到屋子落地窗（020c243 的畫法）。晴天白天畫面靜止，每秒只畫一次；下雨、壁爐時才畫動畫
+// TV-Web / 電腦版 3.0.1 · 室內六圖升級 4K（3840×2160），畫布同步 4K；晴天白天畫面靜止，每秒只畫一次；下雨、壁爐時才畫動畫
 ;(function room(){
 const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='room/'+k+'.jpg';});
 let minute=720,el=0,last=performance.now();
 const rk=()=>({partly:'clear',fog:'cloud',rain:'pour',torrent:'pour',torrent2:'pour',torrent3:'pour'})[wx]||wx;
-const cv=document.getElementById('c'),x=cv.getContext('2d'),S=1280/596;
+const cv=document.getElementById('c'),x=cv.getContext('2d'),S=1280/596;x.scale(3,3);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+const base=document.createElement('canvas');base.width=3840;base.height=2160;const bx=base.getContext('2d');bx.scale(3,3);bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';let baseKey='';
 const PANES=[[[211,32],[264,25],[264,188],[211,185]],[[272,23],[317,17],[317,193],[272,189]],[[331,15],[432,0],[432,206],[331,194]],[[443,0],[506,0],[506,213],[443,207]],[[522,0],[596,0],[596,221],[522,214]]].map(p=>p.map(([a,b])=>[a*S,b*S]));
 const win=new Path2D();PANES.forEach(p=>{win.moveTo(...p[0]);p.slice(1).forEach(q=>win.lineTo(...q));win.closePath();});
 const drops=Array.from({length:900},()=>({x:rnd(350,1500),y:rnd(0,520),z:rnd(.4,1)}));
@@ -131,18 +132,18 @@ function fire(dt,a){
 }
 
 function mix(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return [f[i-1][1],f[i][1],t];}return ['late','late',0];}
-function layer([a,b,t]){x.globalAlpha=1;x.drawImage(img[a],0,0,1280,720);if(a!==b){x.globalAlpha=t;x.drawImage(img[b],0,0,1280,720);x.globalAlpha=1;}}
-function scene(m){
+function layer(c,[a,b,t]){c.globalAlpha=1;c.drawImage(img[a],0,0,1280,720);if(a!==b){c.globalAlpha=t;c.drawImage(img[b],0,0,1280,720);c.globalAlpha=1;}}
+function scene(m,c){
  const [rise,set]=sun(),day=W[wx][1]?'cloudy':'sunny';
  // 窗外跟著太陽走
  const out=[[0,'late'],[300,'late'],[rise-10,'dawn'],[rise+50,day],[set-60,day],[set-5,'dusk'],[set+15,'dusk'],[set+45,'night'],[1379,'night'],[1381,'late'],[1440,'late']];
  // 室內跟著作息走：18 點生火，23 點熄燈熄火
  const lit=Math.max(1080,set+45);
  const room=[[0,'late'],[300,'late'],[rise-10,'dawn'],[rise+50,day],[set-60,day],[set-5,'dusk'],[1079,'dusk'],[lit<=1080?1081:1079.5,lit<=1080?'night':'dusk'],[lit,'night'],[1379,'night'],[1381,'late'],[1440,'late']];
- layer(mix(room,m));
- x.save();x.clip(win);layer(mix(out,m));
- if(W[wx][1]&&m>rise-30&&m<set+25){x.globalAlpha=(m<rise+50||m>set-60)?.5:0;x.drawImage(img.cloudy,0,0,1280,720);x.globalAlpha=1;}
- x.restore();
+ layer(c,mix(room,m));
+ c.save();c.clip(win);layer(c,mix(out,m));
+ if(W[wx][1]&&m>rise-30&&m<set+25){c.globalAlpha=(m<rise+50||m>set-60)?.5:0;c.drawImage(img.cloudy,0,0,1280,720);c.globalAlpha=1;}
+ c.restore();
 }
 function frame(now){
  requestAnimationFrame(frame);
@@ -151,7 +152,7 @@ function frame(now){
  if(now-last<(busy?66:1000))return;
  if(!Object.values(img).every(i=>i.complete&&i.width))return;
  const dt=Math.min(.07,(now-last)/1000);last=now;el+=dt;minute=t;
- scene(minute);window.APP_READY=true;
+ const bk=minute+'|'+wx;if(bk!==baseKey){baseKey=bk;scene(minute,bx);}x.drawImage(base,0,0,1280,720);window.APP_READY=true;
  const late=minute>=1380||minute<300;
  weather(dt,late);
  if(minute>=1080&&minute<1380)fire(dt,1);else sparks.length=0;

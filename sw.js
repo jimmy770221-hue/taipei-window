@@ -1,5 +1,5 @@
 // 只管電腦版首頁和圖示：一律先抓網路最新版，沒網路才用上次存的。電視版（tv/）、音樂、天氣都不經過這裡。
-const CACHE='window-shell-6';
+const CACHE='window-shell-7';
 const BASE=new URL('./',self.location).pathname;
 const FILES=['','index.html','manifest.webmanifest','icon-192.png','icon-512.png','alarms.js','alarm/wake.mp3',
  ...['cloudy','sunny','dusk','dawn','night','late'].map(n=>'tv/room/'+n+'.jpg')].map(f=>BASE+f);
