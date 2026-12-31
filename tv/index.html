@@ -87,7 +87,7 @@ function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCF
  h=Math.acos(Math.cos(90.833*R)/(Math.cos(25.08*R)*Math.cos(dec))-Math.tan(25.08*R)*Math.tan(dec))/R,noon=720-4*121.59-eq+480;
  return [noon-4*h,noon+4*h];}
 function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
-// TV-Web / 電腦版 3.0.1 · 室內六圖升級 4K（3840×2160），畫布同步 4K；晴天白天畫面靜止，每秒只畫一次；下雨、壁爐時才畫動畫
+// TV-Web / 電腦版 3.0.2 · 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
 ;(function room(){
 const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='room/'+k+'.jpg';});
 let minute=720,el=0,last=performance.now();
@@ -131,6 +131,69 @@ function fire(dt,a){
  x.restore();
 }
 
+// TV-Web / 電腦版 3.0.2 · 大月亮回到室內落地窗：沿用海灣版 NASA SVS CGI Moon Kit 月面圖與 Astronomy Engine 真實月相，
+// 月亮在台北地平線上、且窗外入夜（黃昏後到清晨）才顯示；位置依時角在 101 左邊天空由左往右移，不擋 101，窗框自然遮住。
+// 直徑約畫面寬 8%（舊海灣版約 1%），使用者要求明顯的大。預覽：?moon=preview&phase=180（180=滿月）
+const moonParams=new URLSearchParams(location.search),moonPreview=moonParams.get('moon')==='preview';
+let moonSpriteC=null,moonSpriteKey='';
+let moonSprite=null,moonSurface=null;
+function moonAlbedo(){
+ if(moonSurface===null)moonSurface=atob('ubm5ubm5ubm5ubm5ubm5ubm5ub/SysbB0NnSwcnJysrLy8vLzMzMzMzMzMzMzMzMysrKysrKysrKysrKy8vLy+PWv8jJzNPb4MS/vbbEydTU1NTU09PT09PT09PT09PT0NDQ0NDQ0NDQ0NDQzsb4zry3trqvq7e4tba8v7iuv8Lk1ODz9fX19fX19fX19fX11NTU1NTU1NTU1NTUx7a5tazPrKOfmJuYoq+oqq2sqbvO4cel2dnZ2dnZ2dnZ2dnZra2tra2tra2traG4r5qhkrqovcGsr7etr6CinqaZlZqfx8+gxbbR0dHR0dHR0dHR39/f39/f39/fn5iEi5601KKovYiofpHDxrSwpL+csaiau7zAr6Gw0tLS0tLS0tLSra2tra2tra2Gk6CZr7ihkpGDjouUmJWQpbagu6Kxp6unprXJ5K6vyMjIyMjIyMjIra2tra2trcGBlIapr7uDlICAiIufqZCTn6Oqtce1qp2fpp+qu8W0uc29vb29vb29p6enp6engoGFiIOejpZ+foWRgoqNiZKZoLCuvKe3qJGnqKqtvsKxyLq80dHR0dHRsrKysrKAg4SEh6GdioaBfn2BgJiSiZScn6W9qIqQqJOcmo6atqrPtOG3tMbGxsbGq6urq3iHiH+EiJCIgZGHgn5+hYKKgIWerJOnnJSMjoaOj5WPkr++vtS7wbrDw8PDqKioqIGAh4SGkZCJhox9e4KEg42GhaGes52mg3yFhYyHhaqwu8jBvr25rr/IyMjItra2qod6h4WWj4uBjXx+h4iGhYeClaSXrpCLi4mGiomFfYCmvb7Hxba2wL++1tbW1tavhHx7goqZlYGFf4GThYaHhJaOm6mif4ymgYaEjYSGiYeSy7zBr8CxqLPV0rW1xsaYf3uHgceciIN+i4iFjIKGgot9kqmknaqYgXyKhIR9g3yZzau2l6u3oMSpwcTEvb2Gr3h4g5WXhtiPi52Gg3+Eh4+UgZeesql/douDioKBgoaen4zWwqa2jYmpwc7Ovqt6e3d7gYOEiYx2kZySmJuaj4qFnJyynKKAlYh8h4eAdnmHlZSZxMKmh4SBzq2zvZKRgnGAfoCLl42KqKijoaKpp4+VjpahiIiNn6uLr5qRg4JyjIaBuq60i397ibGLvn+ChnZ1gH2Ekn6Mo6iYsLCpp5qOgoCOg4WBhpOeq45yb3KHdndypajNjYx6s8qPu7F7f3N5hXeGsqCAlrCoy7ykoaCRhoSQjXpydYyToXZ5bppwc3SJgYS4v4uCxLa4xKmkfoB7fH6MxqKRoaCrtaGelZWEi5Wgt42KgZOlj3tvf3F1eHJ2fIuSr6ippbivzrqEf355iHeUqpaXqqGgmpeGj5ltfqempqihrquioJaBfnt1gnd+hpCqnLiosZy5x8GVb3t9f3qbhoKch5WeppSOlpd6h46gqa+8s9WlnpN/dXl4i4aEipiPgpvHpru4tbaKdHOAd4KPjYSDkYihka2MhY59mpuQmqy0vciyqJWKfYJ+f6d8qI6IgHyav6mzqb6QfHSBeHuDfouCiJeUj6GanYygs52VprKvu7y5r7q6sIOFr6uupoiDf4WHjJmmsbOrcHmcgnZ/eIORiYWClKafnKrDuaetqLG/ubG3sLnoypKJsL2omYuDg4OQmaSjso7Hin92f5V+e41+nZSHlZ+bl5i6qra2tqe9wby8vNbLrpCTqKy7qoOWfIKNoKehvLu8loZ2hH2Af4qMm4CBiKSrhImjs6Cvu7fEy9PJt8jHpqeXq6vCsKCDgJKvrruvxMe5s4Kdm22CfnuFjpqJiIaip36mtqypqaW1w8Kz8MXMzLitmJewxaCGjITCr7KzzbS1tqeeiZGenXx/i4CSiJWRn3+OjKS0o7G8raunsb3K28G9n4+bsLq7lJK6saq+1amOsqSykZ+en6F7g7OvgZaJioiPnr+ssLG1urW3s8q8zdWjnJyox5qvp5iYpb3Gl8K6tbehwKWnzYF8oZ6ck4yJeYmCsa69tca8r7atrsfGxsyol5KZv6mOmJOmn8W7xMTCyb6fq6uIe3yGtaqe346EgIuPtLOutbm2r7O3urm9u8PCk6WkkpibsbCwr7S0wMCvxdHNrLSQgX5zqr2Pj5OZjoadpLKsvrioxs3Bt7qz0tOsxL6ps8HRvMals7i4wsLPxOfK07KelIV9iLmSo5CGgoKQo7mv06/Ey9i5wLzM0cK+sK+6zMHFyMmusLW1ycnJtKq8vcGkkoGHj6uDmJiEjau9ycjV08TKzbavt+SyusXGt7W1ydHSyLyttra2v7+/v7HAvbfXwquWp5KMmsPAwMDG3MjgzcrGubnGucPN0LW32rnHyOPezcN+fn5+09PT07TFuavZraWntZK7qbvRt8LYytnb1drJwMPHsbG1w8ixvLy/1tiwrrukpKSkuLi4uLius8eyrqrJs77Iqb/C5Mzm3OLC29S7wqzGwqq3r8uyu7u21MK/r6ioqKiotbW1tbW1tcK/p7nDxca5r6nF0cbS2t7G69HS1cjGwMvJrsLAxsu2y76/jo6Ojo6Ourq6urq6uriqkdqmrde6tri43c7pyOLk4tjdwMPJwrmzwczGzMSpqZWIiIiIiIiIvr6+vr6+vr7Cs7e3qK20z7++x97X3tvO19rKtrS2zr7Jx83VtLKruq2tra2tra2txMTExMTExMTExLK6r6e1wrfFwszZ5dvK3MDDwLm6u8C4vr/DxLyEtbW1tbW1tbW1t7e3t7e3t7e3t8q3s7Wfz8y817zTzMrOy8W+uMjjxcLHtsC4wZKmpqampqampqamurq6urq6urq6urq6xrrUy7u6yt3e1M3Ny8PMxMS8v8TRxMW7iYmJiYmJiYmJiYmJwsLCwsLCwsLCwsLCvrffw8rTxMnY2NzIx7m9x9rPvtvOvK22s7Ozs7Ozs7Ozs7OzxcXFxcXFxcXFxcXFxMTExMbLvrrC0dXLwszIxMrHybavr6+vrq6urq6urq6urq6uwsLCwsLCwsLCwsLCwcHBwcDAv8bCzMrH29LLx8PLysrKysrKycnJycnJycnJycnJ');
+ return moonSurface;
+}
+function moonPos(){
+ const astro=window.Astronomy;if(!astro)return null;
+ try{
+  const time=new Date(),observer=new astro.Observer(25.08,121.59,20);
+  const eq=astro.Equator(astro.Body.Moon,time,observer,true,true);
+  const alt=astro.Horizon(time,observer,eq.ra,eq.dec,'normal').altitude;
+  if(alt<=0&&!moonPreview)return null;
+  const ha=((astro.SiderealTime(time)+121.59/15-eq.ra)%24+36)%24-12;
+  const half=Math.acos(Math.max(-1,Math.min(1,-Math.tan(25.08*Math.PI/180)*Math.tan(eq.dec*Math.PI/180))))/(Math.PI/180)/15;
+  const p=moonPreview?0:Math.max(-1,Math.min(1,ha/half));
+  const phaseText=moonParams.get('phase');
+  const phase=moonPreview&&phaseText!==null&&isFinite(+phaseText)?(((+phaseText)%360+360)%360)*Math.PI/180:astro.MoonPhase(time)*Math.PI/180;
+  return {x:(.56+.075*p)*1280,y:(.145-.035*Math.min(1,Math.max(0,alt)/70))*720,alt,phase};
+ }catch(e){return null;}
+}
+function drawMoon(c,m,rise,set){
+ const night=m>=set-20||m<rise+10;
+ if(!night&&!moonPreview)return;
+ const pos=moonPos();if(!pos)return;
+ const lit=(1-Math.cos(pos.phase))*.5;
+ if(lit<.04&&!moonPreview)return;
+ const wet=W[wx][1]&&!moonPreview,opacity=(wet?.38:.96)*(night?1:.9);
+ const radius=52,diameter=radius*2+6;
+ const key=Math.round(pos.phase*57.3)+'/'+opacity.toFixed(2);
+ if(key!==moonSpriteKey){
+  moonSpriteKey=key;
+  const samples=2,size=diameter*samples;
+  if(!moonSpriteC)moonSpriteC=document.createElement('canvas');
+  moonSpriteC.width=size;moonSpriteC.height=size;
+  const sprite=moonSpriteC.getContext('2d'),disk=sprite.createImageData(size,size),albedo=moonAlbedo();
+  const sunSide=Math.sin(pos.phase),lightX=sunSide,lightY=-.12*sunSide,lightZ=-Math.cos(pos.phase);
+  for(let row=0;row<size;row++)for(let col=0;col<size;col++){
+   const u=((col+.5)/samples-diameter/2)/radius,v=((row+.5)/samples-diameter/2)/radius,r=u*u+v*v;
+   if(r>=1)continue;
+   const normal=Math.sqrt(1-r),incidence=Math.max(0,u*lightX+v*lightY+normal*lightZ);
+   const response=2*incidence/Math.max(.11,incidence+normal);
+   const ax=Math.min(47,Math.max(0,Math.floor((u+1)*24))),ay=Math.min(47,Math.max(0,Math.floor((v+1)*24)));
+   const tint=albedo.charCodeAt(ay*48+ax)/255;
+   const illumination=.05+.92*Math.pow(Math.min(1,response),.68);
+   const luminance=255*(.38+.58*tint)*illumination,i=4*(row*size+col);
+   disk.data[i]=luminance*1.03;disk.data[i+1]=luminance*1.015;disk.data[i+2]=luminance*.96;
+   disk.data[i+3]=255*opacity*Math.min(1,(1-r)*24)*(.2+.8*Math.min(1,incidence*12));
+  }
+  sprite.putImageData(disk,0,0);
+ }
+ const glow=c.createRadialGradient(pos.x,pos.y,radius*.4,pos.x,pos.y,radius*2.6);
+ glow.addColorStop(0,'rgba(195,205,225,'+(.16*lit*opacity)+')');
+ glow.addColorStop(1,'rgba(195,205,225,0)');
+ c.fillStyle=glow;c.fillRect(pos.x-radius*2.6,pos.y-radius*2.6,radius*5.2,radius*5.2);
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ c.drawImage(moonSpriteC,pos.x-diameter/2,pos.y-diameter/2,diameter,diameter);
+}
+
 function mix(f,m){for(let i=1;i<f.length;i++)if(m<=f[i][0]){const t=(m-f[i-1][0])/(f[i][0]-f[i-1][0]||1);return [f[i-1][1],f[i][1],t];}return ['late','late',0];}
 function layer(c,[a,b,t]){c.globalAlpha=1;c.drawImage(img[a],0,0,1280,720);if(a!==b){c.globalAlpha=t;c.drawImage(img[b],0,0,1280,720);c.globalAlpha=1;}}
 function scene(m,c){
@@ -141,7 +204,8 @@ function scene(m,c){
  const lit=Math.max(1080,set+45);
  const room=[[0,'late'],[300,'late'],[rise-10,'dawn'],[rise+50,day],[set-60,day],[set-5,'dusk'],[1079,'dusk'],[lit<=1080?1081:1079.5,lit<=1080?'night':'dusk'],[lit,'night'],[1379,'night'],[1381,'late'],[1440,'late']];
  layer(c,mix(room,m));
- c.save();c.clip(win);layer(c,mix(out,m));
+ c.save();c.clip(win);layer(c,moonPreview?['night','night',0]:mix(out,m));
+ drawMoon(c,m,rise,set);
  if(W[wx][1]&&m>rise-30&&m<set+25){c.globalAlpha=(m<rise+50||m>set-60)?.5:0;c.drawImage(img.cloudy,0,0,1280,720);c.globalAlpha=1;}
  c.restore();
 }
