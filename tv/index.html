@@ -87,9 +87,9 @@ function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCF
  h=Math.acos(Math.cos(90.833*R)/(Math.cos(25.08*R)*Math.cos(dec))-Math.tan(25.08*R)*Math.tan(dec))/R,noon=720-4*121.59-eq+480;
  return [noon-4*h,noon+4*h];}
 function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
-// TV-Web / 電腦版 3.0.2 · 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
+// TV-Web / 電腦版 3.0.3 · 背景圖加版本標記修快取重疊；3.0.2 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
 ;(function room(){
-const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='room/'+k+'.jpg';});
+const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='room/'+k+'.jpg?v=303';});
 let minute=720,el=0,last=performance.now();
 const rk=()=>({partly:'clear',fog:'cloud',rain:'pour',torrent:'pour',torrent2:'pour',torrent3:'pour'})[wx]||wx;
 const cv=document.getElementById('c'),x=cv.getContext('2d'),S=1280/596;x.scale(3,3);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
@@ -446,7 +446,7 @@ music();setInterval(music,5000);
 let songAt=-1,stuck=0;
 setInterval(()=>{if(showing||ringTimer||bgm.currentTime!==songAt){songAt=bgm.currentTime;stuck=0;return;}if(++stuck>=6){stuck=0;nextSong();}},5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
-const ASSETS=['room/cloudy.jpg','room/sunny.jpg','room/dusk.jpg','room/dawn.jpg','room/night.jpg','room/late.jpg','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
+const ASSETS=['room/cloudy.jpg?v=303','room/sunny.jpg?v=303','room/dusk.jpg?v=303','room/dawn.jpg?v=303','room/night.jpg?v=303','room/late.jpg?v=303','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
 // 拿「正在跑的程式」和網站上的比，拿到舊快取也不會漏掉新版
 const SELF=document.currentScript.textContent;
 let sizes0=null;

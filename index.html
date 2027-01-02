@@ -134,9 +134,9 @@ function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCF
  h=Math.acos(Math.cos(90.833*R)/(Math.cos(25.08*R)*Math.cos(dec))-Math.tan(25.08*R)*Math.tan(dec))/R,noon=720-4*121.59-eq+480;
  return [noon-4*h,noon+4*h];}
 function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
-// TV-Web / 電腦版 3.0.2 · 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
+// TV-Web / 電腦版 3.0.3 · 背景圖加版本標記修快取重疊；3.0.2 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
 ;(function room(){
-const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='tv/room/'+k+'.jpg';});
+const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='tv/room/'+k+'.jpg?v=303';});
 let minute=720,el=0,last=performance.now();
 const rk=()=>({partly:'clear',fog:'cloud',rain:'pour',torrent:'pour',torrent2:'pour',torrent3:'pour'})[wx]||wx;
 const cv=document.getElementById('c'),x=cv.getContext('2d'),S=1280/596;x.scale(3,3);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
