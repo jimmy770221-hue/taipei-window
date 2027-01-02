@@ -87,9 +87,9 @@ function calcSun(){const d=new Date(Date.now()+8*3600e3),n=(d-Date.UTC(d.getUTCF
  h=Math.acos(Math.cos(90.833*R)/(Math.cos(25.08*R)*Math.cos(dec))-Math.tan(25.08*R)*Math.tan(dec))/R,noon=720-4*121.59-eq+480;
  return [noon-4*h,noon+4*h];}
 function sun(){const c=calcSun(),t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10),d=data&&data.daily,ok=d&&d.sunrise[0].slice(0,10)===t;return [hm(ok&&d.sunrise[0],c[0]),hm(ok&&d.sunset[0],c[1])];}
-// TV-Web / 電腦版 3.0.3 · 背景圖加版本標記修快取重疊；3.0.2 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
+// TV-Web / 電腦版 3.0.4 · 修自動更新 reload 迴圈（快取回舊頁面時舊實例反覆重載、音樂重疊無法操控）：更新改用加時間標記的網址強制抓新版、重載前先停音樂、一小時內最多重載 3 次、單例鎖讓舊實例自我停機；3.0.3 背景圖加版本標記；3.0.2 室內落地窗加大月亮（NASA 月面圖、真實月相，見 drawMoon）；3.0.1 室內六圖 4K、畫布 4K
 ;(function room(){
-const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='room/'+k+'.jpg?v=303';});
+const img={};['cloudy','sunny','dusk','dawn','night','late'].forEach(k=>{img[k]=new Image();img[k].src='room/'+k+'.jpg?v=304';});
 let minute=720,el=0,last=performance.now();
 const rk=()=>({partly:'clear',fog:'cloud',rain:'pour',torrent:'pour',torrent2:'pour',torrent3:'pour'})[wx]||wx;
 const cv=document.getElementById('c'),x=cv.getContext('2d'),S=1280/596;x.scale(3,3);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
@@ -211,7 +211,7 @@ function scene(m,c){
 }
 function frame(now){
  requestAnimationFrame(frame);
- if(document.hidden||curtain||showing)return;
+ if(window.__dead||document.hidden||curtain||showing)return;
  const t=taipeiMin(),busy=['drizzle','pour','thunder','typhoon','hail','hot'].includes(rk())||(t>=1080&&t<1380);
  if(now-last<(busy?66:1000))return;
  if(!Object.values(img).every(i=>i.complete&&i.width))return;
@@ -225,7 +225,7 @@ requestAnimationFrame(frame);
 })();
 let hudT=0,last2=0;
 function tick(now){
- requestAnimationFrame(tick);
+ requestAnimationFrame(tick);if(window.__dead)return;
  if(now-last2<200)return;last2=now;
  const dt=Math.min(.5,(now-last)/1000);last=now;el+=dt;minute=taipeiMin();
  const late=false;
@@ -256,7 +256,7 @@ const SONGS=["https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishiz
 const nextSong=()=>{if(nativeMusic){TVMusic.next();return;}song=(song+1)%SONGS.length;bgm.src=SONGS[song];const p=bgm.play();if(p)p.catch(()=>{});};
 bgm.addEventListener&&bgm.addEventListener('ended',nextSong);
 bgm.addEventListener&&bgm.addEventListener('error',()=>setTimeout(nextSong,15000));
-function music(){if(!showing&&!ringTimer&&bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
+function music(){if(!window.__dead&&!showing&&!ringTimer&&bgm.paused){const p=bgm.play();if(p)p.catch(()=>{});}}
 // 跨年煙火秀（10 分鐘，分 4 個檔案接著播），播完回到風景
 const SEG=4,sv=[document.getElementById('showA'),document.getElementById('showB')],box=document.getElementById('show');
 let showing=false,si=0,seen=0,manual=false,clearT=0;
@@ -446,7 +446,7 @@ music();setInterval(music,5000);
 let songAt=-1,stuck=0;
 setInterval(()=>{if(showing||ringTimer||bgm.currentTime!==songAt){songAt=bgm.currentTime;stuck=0;return;}if(++stuck>=6){stuck=0;nextSong();}},5000);
 // 自動更新：每 5 分鐘看一次網站有沒有新版，有才重新載入；斷網或抓到不完整的內容就維持目前畫面
-const ASSETS=['room/cloudy.jpg?v=303','room/sunny.jpg?v=303','room/dusk.jpg?v=303','room/dawn.jpg?v=303','room/night.jpg?v=303','room/late.jpg?v=303','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
+const ASSETS=['room/cloudy.jpg?v=304','room/sunny.jpg?v=304','room/dusk.jpg?v=304','room/dawn.jpg?v=304','room/night.jpg?v=304','room/late.jpg?v=304','fx/show0.mp4','fx/show1.mp4','fx/show2.mp4','fx/show3.mp4'];
 // 拿「正在跑的程式」和網站上的比，拿到舊快取也不會漏掉新版
 const SELF=document.currentScript.textContent;
 let sizes0=null;
@@ -457,10 +457,31 @@ async function latest(){
  if(code.indexOf('APP_READY')<0)return null;
  new Function(code);return code;}
 async function assetSizes(){return (await Promise.all(ASSETS.map(async a=>{const h=await fetch(a,{method:'HEAD',cache:'no-store'});if(!h.ok)throw 0;return h.headers.get('content-length');}))).join();}
-async function checkUpdate(){if(showing||ringTimer||view!=='none')return;try{
+// 單例鎖：若有更新的實例在跑（例如 App 疊了兩個 WebView），舊實例停音樂、停繪製，避免音樂重疊與舊畫面蓋住新版
+const instId=Math.random().toString(36).slice(2),instStart=Date.now();
+function heartbeat(){try{
+ const cur=JSON.parse(localStorage.getItem('tvInstance')||'null');
+ if(cur&&cur.id!==instId&&cur.start>instStart&&Date.now()-cur.at<8000){
+  if(!window.__dead){window.__dead=true;try{bgm.pause();}catch(e){}try{window.close();}catch(e){}}
+  return;}
+ if(!window.__dead)localStorage.setItem('tvInstance',JSON.stringify({id:instId,start:instStart,at:Date.now()}));
+}catch(e){}}
+heartbeat();setInterval(heartbeat,3000);
+let updating=false;
+async function checkUpdate(){if(updating||window.__dead||showing||ringTimer||view!=='none')return;try{
  const sizes=await assetSizes();if(sizes0===null)sizes0=sizes;
  const code=await latest();
- if(code!==null&&(code!==SELF||sizes!==sizes0))location.reload();
+ if(code!==null&&(code!==SELF||sizes!==sizes0)){
+  // 防 reload 迴圈：電視 WebView 快取若一直回舊頁面，舊程式會反覆偵測到新版並重載，
+  // 造成音樂重疊、畫面無法操控。一小時內最多為更新重載 3 次，之後先停在目前版本。
+  const now=Date.now();let rec=null;try{rec=JSON.parse(localStorage.getItem('updReload'));}catch(e){}
+  const fresh=rec&&now-rec.at<3600e3;
+  if(fresh&&rec.n>=3)return;
+  try{localStorage.setItem('updReload',JSON.stringify({at:fresh?rec.at:now,n:fresh?rec.n+1:1}));}catch(e){}
+  updating=true;try{bgm.pause();}catch(e){}
+  // 加時間標記的新網址不在快取裡，強制向網站抓新版頁面，不再被舊快取擋住
+  location.replace(location.pathname+'?upd='+now);
+ }else if(code!==null){try{localStorage.removeItem('updReload');}catch(e){}}
 }catch(e){}}
 if(location.protocol.indexOf('http')===0){checkUpdate();setInterval(checkUpdate,5*60e3);}
 
